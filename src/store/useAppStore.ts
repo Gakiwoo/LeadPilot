@@ -32,7 +32,7 @@ import { createSettingsSlice } from './slices/settings'
 import { createGatewaySlice } from './slices/gateway'
 import { createResetSlice } from './slices/reset'
 import {
-  initialCompanies, initialOutreach, initialSequences, initialSettings, initialTasks, initialTemplates,
+  initialCompanies, initialCrmView, initialOutreach, initialSequences, initialSettings, initialTasks, initialTemplates,
 } from './demo-bootstrap'
 import { bindPersistence } from './persistence'
 
@@ -51,6 +51,7 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createResetSlice(...a),
   // 初始数据只由 demo-bootstrap 提供，放在最后确保不会被切片里的默认值盖掉
   companies: initialCompanies,
+  crmView: initialCrmView,
   tasks: initialTasks,
   outreach: initialOutreach,
   settings: initialSettings,

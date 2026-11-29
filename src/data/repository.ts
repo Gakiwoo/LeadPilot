@@ -22,6 +22,8 @@ export interface PersistedState {
    * 由 demo-bootstrap 用内置序列兜底。
    */
   sequences?: FollowUpSequence[]
+  /** CRM 视图选择（表格 / 看板）。可选：老快照没有这个字段，由 demo-bootstrap 兜底为 table */
+  crmView?: 'table' | 'board'
 }
 
 export interface Repository {

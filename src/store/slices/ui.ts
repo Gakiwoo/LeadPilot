@@ -12,12 +12,13 @@ import type { AppState, Filters, ToastTone, ViewKey } from '../types'
 const TOAST_DURATION_MS = 4200
 
 export type UiSlice = Pick<AppState,
-  | 'activeView' | 'drawerCompanyId' | 'composerCompanyId' | 'filters' | 'selectedIds' | 'toast'
-  | 'setActiveView' | 'openCompany' | 'openComposer' | 'setFilters'
+  | 'activeView' | 'crmView' | 'drawerCompanyId' | 'composerCompanyId' | 'filters' | 'selectedIds' | 'toast'
+  | 'setActiveView' | 'setCrmView' | 'openCompany' | 'openComposer' | 'setFilters'
   | 'toggleSelect' | 'selectAll' | 'clearSelection' | 'showToast' | 'clearToast'>
 
 export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get) => ({
   activeView: 'developer',
+  crmView: 'table',
   drawerCompanyId: null,
   composerCompanyId: null,
   filters: { quick: 'all', search: '', sort: 'default', minScore: 0, hideCompetitors: true, grade: 'ALL' },
@@ -26,6 +27,7 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
 
   // 切视图必须清空选中：否则跨页残留的选中态会被另一个页面的批量操作误用
   setActiveView: (activeView: ViewKey) => set({ activeView, selectedIds: [] }),
+  setCrmView: (crmView) => set({ crmView }),
   openCompany: (drawerCompanyId) => set({ drawerCompanyId }),
   openComposer: (composerCompanyId) => set({ composerCompanyId }),
   setFilters: (patch: Partial<Filters>) => set((s) => ({ filters: { ...s.filters, ...patch } })),

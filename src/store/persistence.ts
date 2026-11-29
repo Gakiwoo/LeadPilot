@@ -33,6 +33,7 @@ export function flushSave(): void {
       settings: state.settings,
       templates: state.templates,
       sequences: state.sequences,
+      crmView: state.crmView,
     })
   } catch { /* 存储配额满或隐私模式：不因落盘失败打断交互 */ }
 }

@@ -200,7 +200,7 @@ export default function CompanyList() {
           <span className="text-[12px] font-medium text-ink">已选 {selectedIds.length} 家</span>
           <span className="text-[11px] text-muted">· 批量与真发之间必须保留人的一次确认</span>
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button size="sm" onClick={() => { openComposer(selectedCompanies[0]?.id ?? null); showToast('批量生成开发信：演示模式先打开单封编辑器（一次生成 2 版）') }}><FileText size={12} /> 批量生成开发信</Button>
+            <Button size="sm" onClick={() => { openComposer(selectedCompanies[0]?.id ?? null); showToast('已打开第一家的单封编辑器（一次生成 2 版）；批量请用「批量建草稿」') }}><FileText size={12} /> 打开第一封开发信</Button>
             <Button size="sm" onClick={batchDraft}><Mail size={12} /> 批量建草稿（≤50）</Button>
             <select
               defaultValue=""

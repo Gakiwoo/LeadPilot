@@ -79,3 +79,6 @@ export const initialSequences: FollowUpSequence[] = (() => {
   const customs = (persisted?.sequences ?? []).filter((s) => !s.builtin && !String(s.id ?? '').startsWith('seq_builtin_'))
   return [...builtins, ...customs]
 })()
+
+/** CRM 视图：老快照没有 crmView 字段时回退表格视图，不升 version */
+export const initialCrmView: 'table' | 'board' = persisted?.crmView === 'board' ? 'board' : 'table'

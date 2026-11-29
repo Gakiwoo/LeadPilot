@@ -69,6 +69,8 @@ export interface AppState {
   /** F11 多步序列。只提供排期提示，不自动发送、不自动建草稿、不自动改状态 */
   sequences: FollowUpSequence[]
   activeView: ViewKey
+  /** CRM 视图选择（表格 / 看板）。随状态持久化；老快照缺省 table */
+  crmView: 'table' | 'board'
   drawerCompanyId: string | null
   composerCompanyId: string | null
   activeTaskId: string | null
@@ -85,6 +87,7 @@ export interface AppState {
   undoStack: UndoEntry[]
 
   setActiveView(v: ViewKey): void
+  setCrmView(v: 'table' | 'board'): void
   openCompany(id: string | null): void
   openComposer(id: string | null): void
   setFilters(patch: Partial<Filters>): void

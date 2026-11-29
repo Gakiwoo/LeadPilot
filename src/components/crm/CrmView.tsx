@@ -10,7 +10,8 @@ import { Badge, Button, Card, DemoBanner, EmptyState, GradeBadge, SectionTitle, 
 const BOARD_COLUMNS: CompanyStatus[] = ['new', 'drafted', 'sent', 'replied', 'interested', 'won']
 
 export default function CrmView() {
-  const [view, setView] = useState<'table' | 'board'>('table')
+  const view = useAppStore((s) => s.crmView)
+  const setCrmView = useAppStore((s) => s.setCrmView)
   const companies = useAppStore((s) => s.companies)
   const outreach = useAppStore((s) => s.outreach)
   const updateCompany = useAppStore((s) => s.updateCompany)
@@ -66,10 +67,10 @@ export default function CrmView() {
 
       <Card className="p-3">
         <div className="flex items-center gap-1.5">
-          <button onClick={() => setView('table')} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium ${view === 'table' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}`}><LayoutList size={13} /> 表格视图</button>
-          <button onClick={() => setView('board')} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium ${view === 'board' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}`}><KanbanSquare size={13} /> 看板视图</button>
+          <button onClick={() => setCrmView('table')} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium ${view === 'table' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}`}><LayoutList size={13} /> 表格视图</button>
+          <button onClick={() => setCrmView('board')} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium ${view === 'board' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}`}><KanbanSquare size={13} /> 看板视图</button>
           <span className="ml-auto flex items-center gap-1.5">
-            <Button size="sm" onClick={() => showToast('演示：视图配置未持久化，刷新后恢复默认视图', 'warn')}><Save size={12} /> 保存视图</Button>
+            <Button size="sm" onClick={() => showToast('视图已保存，刷新后保持', 'ok')}><Save size={12} /> 保存视图</Button>
             <Button size="sm" onClick={exportAll}><Download size={12} /> 导出 CSV</Button>
           </span>
         </div>

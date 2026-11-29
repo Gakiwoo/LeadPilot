@@ -227,6 +227,53 @@ function walkTs(dir, out = []) {
     offenders.length ? `违规：${offenders.join(' | ')}` : `${files.length} 个文件已扫描 · ${patterns.length} 条禁用模式`)
 }
 
+// 2d. 界面诚信（计划 C）：界面不得承诺代码没有的能力，也不得用 toast 假装执行了空操作。
+//     静态护栏只拦「假响应文案」与「假按钮接线」，行为正确性由 store-actions 测试保证。
+{
+  const read = (p) => readFileSync(join(ROOT, p), 'utf8')
+  const settings = read('src/components/settings/SettingsView.tsx')
+  const execution = read('src/components/developer/ExecutionView.tsx')
+  const companyList = read('src/components/developer/CompanyList.tsx')
+  const crm = read('src/components/crm/CrmView.tsx')
+  const uiSlice = read('src/store/slices/ui.ts')
+  const persistence = read('src/store/persistence.ts')
+
+  const fakeResponses = [
+    ['CrmView', crm, [/演示：视图配置未持久化/]],
+    ['ExecutionView', execution, [/已记录放宽项/, /Tauri 外壳待接入/]],
+    ['CompanyList', companyList, [/批量生成开发信：演示模式先打开单封编辑器/]],
+  ]
+  const fakeHits = []
+  for (const [label, source, patterns] of fakeResponses) {
+    for (const p of patterns) if (p.test(source)) fakeHits.push(`${label}: ${p.source}`)
+  }
+  check('界面诚信：不再用 toast 假装执行了未实现的空操作',
+    fakeHits.length === 0,
+    fakeHits.length ? `违规：${fakeHits.join(' | ')}` : '假响应文案已清零')
+
+  const unmarked = []
+  for (const [label, text] of [['BYOK', settings], ['凭据存储', settings], ['本地数据', settings]]) {
+    if (text.includes('DPAPI') && !/规划中|尚未接入|当前未接入/.test(text)) unmarked.push(label)
+  }
+  check('界面诚信：DPAPI / SQLCipher 等未实现能力必须标「规划中」',
+    unmarked.length === 0,
+    unmarked.length ? `未标注：${unmarked.join(' | ')}` : '未实现能力已明确标注')
+
+  check('界面诚信：后台运行 / 放宽条件按钮已禁用且标规划中',
+    /disabled[^>]*/.test(execution) && execution.includes('后台运行 · 规划中')
+    && execution.includes('规划中') && /lp-chip[^>]*cursor-not-allowed/.test(execution))
+
+  check('界面诚信：批量入口文案与真实行为一致（打开第一封，非批量编辑）',
+    companyList.includes('打开第一封开发信')
+    && !/>\s*批量生成开发信\s*</.test(companyList))
+
+  check('界面诚信 A1：crmView 走 store 持久化而非组件本地 state',
+    uiSlice.includes("'activeView' | 'crmView'") && uiSlice.includes('setCrmView')
+    && persistence.includes('crmView: state.crmView')
+    && crm.includes('useAppStore((s) => s.crmView)')
+    && !crm.includes("useState<'table' | 'board'>"))
+}
+
 // 3. 点数账本：幂等 / 余额守恒 / 不足拒绝 / 结算释放互斥 / 跨进程恢复
 {
   const ledger = createLedger({ store: createMemoryStore(), openingBalance: 100 })

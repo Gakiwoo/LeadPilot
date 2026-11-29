@@ -526,6 +526,22 @@ describe('store 特征 · 节流持久化与演示重置', () => {
     expect(Array.isArray(parsed.companies)).toBe(true)
   })
 
+  it('crmView：保存视图后写入 store 并随状态持久化，老快照缺省为 table', async () => {
+    seed()
+    memory.clear()
+    const store = useAppStore.getState()
+    expect(store.crmView).toBe('table')
+
+    store.setCrmView('board')
+    expect(useAppStore.getState().crmView).toBe('board')
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    const raw = memory.get(STORAGE_KEY)
+    expect(raw).toBeTruthy()
+    expect((JSON.parse(raw ?? '{}') as { crmView?: string }).crmView).toBe('board')
+
+    useAppStore.setState({ crmView: 'table' })
+  })
+
   it('resetDemo：客户回到 48 家、草稿清空、余额与筛选复位、本地存储被清', () => {
     seed({ outreach: [draftFor('c1')] })
     useAppStore.setState({ settings: { ...BASE_SETTINGS, pointsBalance: 12 } })

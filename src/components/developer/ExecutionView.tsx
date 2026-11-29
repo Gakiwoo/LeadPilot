@@ -40,7 +40,7 @@ export default function ExecutionView({ task }: { task: DevTask }) {
             {task.status === 'running' && <Button size="sm" onClick={pauseTask}><Pause size={13} /> 暂停</Button>}
             {task.status === 'paused' && <Button size="sm" variant="primary" onClick={resumeTask}><Play size={13} /> 继续</Button>}
             {!done && <Button size="sm" variant="danger" onClick={() => { abortTask(); showToast('任务已中止，已采集结果全部保留', 'warn') }}><Square size={12} /> 中止</Button>}
-            <Button size="sm" onClick={() => showToast('桌面版支持最小化到托盘，完成后弹通知（Tauri 外壳待接入）')}><Minimize2 size={13} /> 后台运行</Button>
+            <Button size="sm" disabled title="需桌面外壳（Tauri）支持，当前未接入"><Minimize2 size={13} /> 后台运行 · 规划中</Button>
           </div>
         </div>
 
@@ -99,7 +99,7 @@ export default function ExecutionView({ task }: { task: DevTask }) {
           </div>
           <div className="ml-auto flex gap-1.5">
             {['评分门槛 70→60', '扩展相邻国家', '扩展同义关键词'].map((x) => (
-              <button key={x} className="lp-chip" onClick={() => showToast(`已记录放宽项「${x}」：真实续采需云端任务编排器支持`, 'warn')}>{x}</button>
+              <button key={x} className="lp-chip cursor-not-allowed opacity-50" disabled title="续采放宽需云端任务编排器支持，当前未实现">{x} · 规划中</button>
             ))}
           </div>
         </div>

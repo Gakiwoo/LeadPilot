@@ -122,7 +122,7 @@ export default function SettingsView() {
                   <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">数据出境</p><p className="mt-1 text-[13px] font-semibold text-ink">{region.group === 'domestic' ? '默认境内组' : '境外需同意'}</p><p className="mt-1 leading-4 text-muted">{region.reason}。EU/EEA/UK 客户 T0/T1 强制境内，T2 默认拒绝。</p></div>
                 </div>
                 <div className="mt-4 space-y-1 border-t border-line pt-3">
-                  <Toggle checked={settings.llm.byokEnabled} onChange={(v) => setLlm({ byokEnabled: v })} label="BYOK 用户自带 API Key（高级选项，默认关闭）" desc="MVP 支持 DeepSeek + OpenAI；DPAPI 加密存本地绝不上传，保存时发一次 1-token 探活。演示模式不保存任何密钥。" />
+                  <Toggle checked={settings.llm.byokEnabled} onChange={(v) => setLlm({ byokEnabled: v })} label="BYOK 用户自带 API Key（高级选项，默认关闭）" desc="当前为演示开关：不保存任何密钥、不发起探活。真实 BYOK（DPAPI 存储 + 1-token 探活）属规划中；生产 Key 只从服务端环境变量读取。" />
                   <Toggle checked={settings.llm.regionPolicy === 'domestic_first'} onChange={(v) => setLlm({ regionPolicy: v ? 'domestic_first' : 'quality_first' })} label="默认境内组（合规优先）" desc="关闭则按模型质量最优路由——企业客户会在 IT 审核阶段直接出局，不建议。" />
                 </div>
               </Card>
@@ -350,7 +350,7 @@ export default function SettingsView() {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
                 <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">接入后账号体检</p><p className="mt-1 leading-5 text-muted">SPF / DKIM / DMARC 记录、账号类型（个人 500 / Workspace 2,000）、账号年龄与预热曲线、历史退信统计。</p></div>
-                <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">凭据存储</p><p className="mt-1 leading-5 text-muted">access_token 仅内存；refresh_token 用 Windows DPAPI（CurrentUser）加密写本地 SQLite；服务端只存订阅与额度，不接触任何 token。</p></div>
+                <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">凭据存储</p><p className="mt-1 leading-5 text-muted">当前未接入 Gmail 授权，不产生任何凭据。规划：access_token 仅内存、refresh_token 由桌面外壳用 Windows DPAPI 加密，服务端不接触 token。</p></div>
               </div>
               <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-800"><Globe2 size={13} className="mt-0.5 shrink-0" /> 用个人 Gmail 做 B2B 开发信本身处于 Google 使用条款灰色地带。产品只能把风险降到最低，无法承诺账号绝不被限制；同时提供 EML 导出兜底。</p>
             </Card>
@@ -379,8 +379,8 @@ export default function SettingsView() {
                 {settings.blacklist.map((b) => <Badge key={b} tone="rose"><LockKeyhole size={10} /> {b}</Badge>)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 text-[11px]">
-                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Database size={13} /> 本地数据</p><p className="mt-1 leading-5 text-muted">演示数据存 localStorage；桌面版为本地 SQLite（客户库 / 任务 / 状态 / 草稿队列 / 设置），可选 SQLCipher 加密。</p></div>
-                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Trash2 size={13} /> 清除与导出</p><p className="mt-1 leading-5 text-muted">支持一键导出全部数据、清空客户数据、关闭使用数据统计上报；日志导出自动脱敏（不含 token / 完整邮箱 / 公司名）。</p></div>
+                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Database size={13} /> 本地数据</p><p className="mt-1 leading-5 text-muted">当前为浏览器 localStorage（键 <code>leadpilot.state.v1</code>）。桌面外壳的 SQLite / SQLCipher 属规划中，尚未接入。</p></div>
+                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Trash2 size={13} /> 清除与重置</p><p className="mt-1 leading-5 text-muted">当前仅提供「清空并重置演示数据」（下方按钮）。一键导出全部数据、关闭统计上报等属规划中，尚未实现。</p></div>
               </div>
               <Button size="sm" variant="danger" className="mt-3" onClick={() => { if (window.confirm('将清空所有本地演示数据并重新生成，确认？')) resetDemo() }}><Trash2 size={12} /> 清空并重置演示数据</Button>
             </Card>
