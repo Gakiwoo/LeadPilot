@@ -2,6 +2,8 @@
 
 > 基线：`8f2462a` · 2026-11-29 · 目标：让 `npm run gate` 的 5 条 BLOCKED 减少 3 条
 >
+> **状态：工具链已落地**（`server/core/evidence-export.mjs` + `scripts/export-evidence.mjs` + `npm run evidence:export`，16 条反例 + 4 条门禁护栏）。真实样本仍需人工采集与签署，未达 100/30 条前判定保持 `NO_DATA/BLOCKED`。
+>
 > **本文中的行号是制定计划时的快照**，执行时以实际代码为准；数字口径以 `npm test` / `npm run gate` 实跑输出为准。
 >
 > 配套计划：[`docs/RELEASE-PLAN-GMAIL-OAUTH.md`](RELEASE-PLAN-GMAIL-OAUTH.md)（计划 B，Gmail OAuth 接入）

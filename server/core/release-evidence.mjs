@@ -33,7 +33,9 @@ import {
   integrityManifest, outcomeManifest,
 } from './eval.mjs'
 
-const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+// 本文件位于 server/core/，仓库根在两级之上。曾经只上溯一级，导致默认证据目录
+// 落到 server/.evidence（既不被 .gitignore 的 /.evidence/ 忽略，也不在文档声明位置）。
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const COMPLIANCE_PATH = new URL('../../shared/release-compliance.json', import.meta.url)
 
 export const EVIDENCE_CONTRACT_VERSION = 'release-evidence-v1'

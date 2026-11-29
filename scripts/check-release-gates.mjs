@@ -45,8 +45,9 @@ import {
 } from '../server/services/fetch.mjs'
 import {
   evaluateReleaseEvidence, snapshotStatus, complianceStatus, readCompliance,
-  EVIDENCE_FILES, EVIDENCE_CONTRACT_VERSION,
+  EVIDENCE_FILES, EVIDENCE_CONTRACT_VERSION, defaultEvidenceDir,
 } from '../server/core/release-evidence.mjs'
+import { buildIntegrityPayload, buildOutcomePayload } from '../server/core/evidence-export.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const results = []
@@ -272,6 +273,39 @@ function walkTs(dir, out = []) {
     && persistence.includes('crmView: state.crmView')
     && crm.includes('useAppStore((s) => s.crmView)')
     && !crm.includes("useState<'table' | 'board'>"))
+}
+
+// 2e. 计划 A · 证据导出器：只搬运真实运行记录，不生成样本；默认目录不得再漂移。
+//     行为正确性由 tests/server/evidence-export.test.mjs 保证，这里只做静态防回退。
+{
+  const exportModule = readFileSync(join(ROOT, 'server/core/evidence-export.mjs'), 'utf8')
+  const exportCli = readFileSync(join(ROOT, 'scripts/export-evidence.mjs'), 'utf8')
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+
+  check('A 证据导出：默认证据目录在仓库根且与 .gitignore 一致（不再落到 server/.evidence）',
+    resolve(defaultEvidenceDir()) === resolve(ROOT, '.evidence'))
+
+  check('A 证据导出：CLI 已注册，且导出器不靠随机/时间凭空造样本',
+    typeof pkg.scripts?.['evidence:export'] === 'string'
+    && !/Math\.random|randomUUID/.test(stripComments(exportModule)))
+
+  check('A 证据导出：未签署时拒绝写盘，脚本不代签',
+    exportCli.includes('attestation 未提供：拒绝写出证据文件')
+    && exportCli.includes('导出器不代签')
+    && exportCli.includes('--emit-template'))
+
+  // 行为级：空输入必须被拒绝（保持 NO_DATA），合法输入必须被官方校验器接受
+  const signed = {
+    attestedReal: true, signedBy: '门禁自检', signedAt: '2026-11-12T00:00:00.000Z',
+    statement: '门禁自检用签署声明，仅验证导出器行为，不写入任何生产证据目录。',
+  }
+  const emptyInt = buildIntegrityPayload({ attestation: signed, runs: [] })
+  const emptyOut = buildOutcomePayload({ attestation: signed, rows: [] })
+  check('A 证据导出：空输入拒绝导出（保持 NO_DATA），不交空文件',
+    emptyInt.ok === false && emptyOut.ok === false
+    && emptyInt.errors.join(' ').includes('没有真实运行记录')
+    && emptyOut.errors.join(' ').includes('没有真实发送记录'))
 }
 
 // 3. 点数账本：幂等 / 余额守恒 / 不足拒绝 / 结算释放互斥 / 跨进程恢复

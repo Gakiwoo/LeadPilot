@@ -104,7 +104,16 @@ npm run evidence:check                    # 查看当前证据目录的真实判
 npm run evidence:check -- --dir <path>   # 指定目录
 npm run evidence:check -- --strict       # 要求内测资格证据达标，否则退出 1
 LEADPILOT_REQUIRE_BASELINE=1 npm run gate # CI 里要求证据达标（放行 ≠ 可发布）
+
+# 证据导出（计划 A）：把真实运行记录搬成契约文件；只搬运校验，不生成样本、不代签
+npm run evidence:export -- --emit-template --out sign.json          # 生成空签署模板，人工填写
+npm run evidence:export -- --kind integrity --input runs.json --print   # 只预览规范化结果，不写盘
+npm run evidence:export -- --kind integrity --input runs.json --attestation sign.json
+npm run evidence:export -- --kind outcome --input outcomes.json --attestation sign.json
+npm run evidence:export -- --kind consistency --input runs.json --attestation sign.json
 ```
+
+`--kind` 支持 `integrity` / `outcome` / `consistency`；未提供 `--attestation` 或签署不完整时**退出 1 且不写任何文件**。输入缺字段（`provenance` / `rules` / `schemaPass` / `refused`、`quote` 不在 `sourceText` 中、`sourceOrigin` 非 `user_directed_fetch`、`refId` 重复等）一律拒绝整份，不做部分导出。
 
 `GET /v1/release/status` 返回同一份判定的**摘要**（状态、计数、阻断项），不回传证据原文。
 `/v1/gateway/health` 的 `evalGates.evidence` 也读同一来源，不再用无参默认值假装恒 false。
