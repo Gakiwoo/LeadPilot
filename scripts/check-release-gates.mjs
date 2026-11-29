@@ -883,8 +883,7 @@ function walkTs(dir, out = []) {
     && readFileSync(join(ROOT, 'config/vite.config.ts'), 'utf8').includes('tests/**/*.test.ts'))
 }
 
-// 7f. F11 · 模板库
-//     边界：本批次只做模板库，多步序列未做，所以文档只能 🟡 不能 ✅。
+// 7f. F11 · 模板库（该批次当时只做模板库；多步序列由 7g 收口，整体仍 🟡 不能 ✅）
 //     静态护栏防四类倒退：另写一套禁词表、保存动作绕开校验、内置模板被就地改坏、
 //     缺变量的花括号漏过发送闸门（这条最阴：{{x}} 不属于 hasPlaceholder 认的方括号形态）。
 {
@@ -971,6 +970,20 @@ function walkTs(dir, out = []) {
 
   check('F11 界面上写明「不自动发送」：序列面板与详情页都要有这句，否则用户会以为是自动节奏',
     lib.includes('不自动发送') && detail.includes('不自动发送'))
+
+  // 文案护栏：功能落地后，发信中心旧文案若说「序列未实现」会直接误导用户；
+  // 这是静态断言，行为正确性仍由 follow-up / sequences store 的行为级单测保证。
+  const outreachView = readFileSync(join(ROOT, 'src/components/outreach/OutreachView.tsx'), 'utf8')
+  check('F11 发信中心文案不倒退：不再说「多步序列未实现」，且如实写明跟进序列与只排期不执行',
+    !/多步序列仍未实现|自动多步序列尚未实现|多步序列未实现/.test(outreachView)
+    && outreachView.includes('跟进序列')
+    && outreachView.includes('不自动发送'))
+
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  check('F11 README 口径对齐：不写死过期的测试/门禁/ADR 数字，进度表含 F11 的 🟡 与只排期不执行',
+    !/351 个用例|89 项|34 条 ADR/.test(readme)
+    && /模板库 \+ 跟进序列 \| 🟡/.test(readme)
+    && readme.includes('只排期不执行'))
 }
 
 // 8. B4 · 门禁不能再「红得假」：真实证据必须能改变判定，伪造证据必须被拦

@@ -161,10 +161,10 @@ npm run dev
 ```bash
 npm run dev            # 前端开发服务器
 npm run cloud          # 后端（网关 + 任务编排）
-npm test               # 单元测试：351 个用例，20 个文件
+npm test               # 单元测试：用例与文件数以实跑输出为准
 npm run lint           # 代码检查
 npm run typecheck      # 类型检查
-npm run gate           # 发布门禁自检（89 项）
+npm run gate           # 发布门禁自检：项数以实跑输出为准（仍打印 releaseBlocked 与 BLOCKED 清单）
 npm run build          # 生产构建
 npm run smoke          # 端到端冒烟（需先启动后端）
 npm run verify:restart # 杀进程后断点续跑验证
@@ -233,7 +233,7 @@ scripts/        校验与发布门禁脚本
 2. **模型不负责打分。** AI 只能输出"是/否/不确定"这类判断，分数一律由 `domain/scoring.ts` 算。这样分数永远可解释。
 3. **没数据就显示没数据。** 宁可显示「—」也不要补 0。这是整个项目的底线，改动前请先想清楚会不会破坏它。
 
-更多技术决策见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（34 条 ADR），配置项见 [`.env.example`](.env.example)。
+更多技术决策见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（ADR-001–038），配置项见 [`.env.example`](.env.example)。
 
 ---
 
@@ -249,6 +249,7 @@ scripts/        校验与发布门禁脚本
 | 批量导入 → 研判 → 出信 → 导出 → 回写 | ✅ 内测可用 |
 | 用户指定网址抓取 | ✅ 可用 |
 | 重复线索去重（域名 + 公司名归一化 + 国家三重指纹） | ✅ 可用（导入与任务出库同一套规则） |
+| 模板库 + 跟进序列 | 🟡 落地（内置只读 + 自建；序列只排期不执行，不做自动节奏，产品本身不发信） |
 | 真实 AI 调用 | 🟡 配好 Key 和版本号即可用 |
 | 六类商业数据源 | ⚪ 一个都没接（如实显示 0/6） |
 | 人工标注对照测试 | ❌ 决定不做，所以不宣称准确率 |

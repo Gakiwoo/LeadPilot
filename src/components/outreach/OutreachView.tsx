@@ -136,12 +136,12 @@ export default function OutreachView() {
         <Card className="p-4">
           <SectionTitle
             title="发信红线"
-            desc="模板库已落地（内置只读基线 + 自建模板）；多步序列仍未实现。以下是当前已由代码强制的产品级硬约束"
+            desc="模板库与跟进序列均已落地（内置只读基线 + 自建）；序列只排期不执行，不自动发送 / 建草稿 / 改状态。以下是当前已由代码强制的产品级硬约束"
             extra={<Button size="sm" onClick={() => setTplOpen(true)}><LayoutTemplate size={13} /> 模板库（{templates.length}）</Button>}
           />
           <div className="space-y-1.5">
             {[
-              { icon: FileText, text: '本地规则模板按目的生成草稿；模板库可从写信页套用，自动多步序列尚未实现', tone: 'brand' },
+              { icon: FileText, text: '模板可从写信页套用；跟进序列在模板库「跟进序列」页配置，客户详情可见只读进度；自动节奏不做', tone: 'brand' },
               { icon: AlertTriangle, text: assertNoBatchSend(2).allowed ? '' : '不提供「批量直接发送」：批量与真发之间必须保留人的一次确认', tone: 'rose' },
               { icon: ShieldCheck, text: '每封信必须带真实身份与退订说明，由系统注入且不可删除', tone: 'emerald' },
               { icon: ShieldCheck, text: '退订即刻生效且不可绕过，全局黑名单不提供忽略开关', tone: 'emerald' },

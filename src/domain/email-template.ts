@@ -11,7 +11,7 @@
  *  - 禁词与尾部检测复用 `domain/compliance`（与服务端 `validateEmailDraft` 共用
  *    `shared/model-protocol.json` 的词表），不另写一套会漂移的正则。
  *
- * 本批次只做模板库；多步序列（follow-up 排期）不在此文件，F11 因此只到 ⚠️ 不到 ✅。
+ * 多步序列（follow-up 排期）在 follow-up.ts，自动节奏不做，F11 整体 🟡 不到 ✅。
  */
 import type { Company, CompanyProfile } from '@/types'
 import { validateEmail } from './compliance'
