@@ -68,6 +68,10 @@ jobs:
       - name: Production build
         run: npm run build
 
+      # P0-5：包体预算 + 演示种子不得进入生产包（依赖上一步的 dist/，因此不能放进 gate）
+      - name: Bundle budget and demo-data isolation
+        run: npm run check:bundle
+
       - name: E2E smoke (cloud API + SSE)
         run: |
           node server/index.mjs > /tmp/leadpilot-cloud.log 2>&1 &

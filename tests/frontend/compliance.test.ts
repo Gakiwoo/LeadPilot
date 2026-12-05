@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import type { CompanyProfile, Contact } from '@/types'
 import {
   assertNoBatchSend, checkSendGates, injectComplianceFooter, minimizeForModel, toCsv, validateEmail,
@@ -132,5 +133,35 @@ describe('B3-5 · 校验细节与 CSV 安全', () => {
     expect(csv).toContain("'-2+3")
     expect(csv).toContain("'@import")
     expect(csv).toContain('普通备注')
+  })
+})
+
+// P0-2（成熟度评估）：禁词判定必须与服务端一致。旧的子串匹配会让 free 误伤 freedom，
+// 造成同一封邮件「前端放行、服务端导出拒绝」。同一份夹具也被 tests/server/prompt-sources.test.mjs 消费。
+describe('P0-2 · 禁词跨端一致（与服务端同一份夹具）', () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('../fixtures/compliance-parity.json', import.meta.url), 'utf8'),
+  ) as { cases: { id: string; body: string; expectBanned: boolean; expectWords: string[] }[] }
+
+  it('每一条夹具的客户端判定都与服务端约定一致', () => {
+    for (const c of fixture.cases) {
+      const r = validateEmail(c.body, { maxWords: 230 })
+      if (c.expectBanned) {
+        expect(r.bannedHits.length, `${c.id} 应命中禁词`).toBeGreaterThan(0)
+        for (const w of c.expectWords) expect(r.bannedHits, `${c.id} 缺 ${w}`).toContain(w)
+      } else {
+        expect(r.bannedHits, `${c.id} 不应命中禁词`).toEqual([])
+      }
+    }
+  })
+
+  it('G4 熔断阈值读共享协议：与服务端导出闸门一致', () => {
+    const gate = (bounceRate: number) => checkSendGates({
+      contact: contact({ grade: 'A' }), blacklist: [], sentToday: 0, dailyLimit: 40,
+      bounceRate, consecutiveHardBounces: 0,
+    })
+    expect(gate(0.02).failed.some((f) => f.gate === 'G4')).toBe(false)
+    expect(gate(0.03).failed.some((f) => f.gate === 'G4')).toBe(false)
+    expect(gate(0.031).failed.some((f) => f.gate === 'G4')).toBe(true)
   })
 })

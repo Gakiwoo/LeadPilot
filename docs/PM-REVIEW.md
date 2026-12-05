@@ -490,4 +490,4 @@ B8 解决了**数据层**断裂，B9 解决评估里剩下的**表达层与验�
 
 **本批次收尾只改表达层**：修正发信中心仍写「多步序列未实现」的过时文案、README 写死的测试数/门禁数/ADR 条数并补 F11 进度行、架构顶部 ADR 清单，并新增两条静态护栏防止文案再漂移；**不改任何业务逻辑，不解除任何发布门禁**。
 
-**验证（当前实跑）**：449 单测（24 文件）/ 103 门禁（本次收尾再 +2 条文案护栏，总数以 `npm run gate` 实跑为准）/ 53 冒烟 / build `394.32 kB · gzip 135.01 kB` · CSS `31.89 kB`。发布边界一条未动：`releaseEligible=false`、商业源 `0/6`、`accuracyClaim=false`、integrity / outcome 均 `NO_DATA`。
+**验证（一律以实跑为准，本文不抄写具体数字）**：用例数与文件数看 `npm test` 输出的 `Test Files` / `Tests` 两行；门禁数看 `npm run gate` 末行的 `N/N gate self-checks passed`；包体看 `npm run build` 与 `npm run check:bundle`（后者还断言演示种子文案不得进入生产包）。本段之前的各版「当前实跑」都是当时快照，已随代码演进漂移，仅作历史记录，不要当现值引用。发布边界一条未动：`releaseEligible=false`、商业源 `0/6`、`accuracyClaim=false`、integrity / outcome 均 `NO_DATA`。

@@ -56,7 +56,7 @@ export default function CrmView() {
 
   return (
     <div className="space-y-3">
-      <DemoBanner text="CRM 主表的客户、状态与跟进记录均为本地演示数据，不会同步到任何远端；状态与备注可直接编辑并保存在本机，不涉及真实邮件系统。" />
+      <DemoBanner text="CRM 客户、状态与跟进均为本地演示数据；状态与备注可直接编辑并保存在本机。" />
       <div className="grid grid-cols-5 gap-3">
         <StatTile {...toTileProps(localCounterKpi({ label: '客户总数', value: crmCompanies.length, sub: '自动归集：产生过行为即入主表' }))} />
         <StatTile {...toTileProps(kpiDisplay({ label: '已发送', value: rates.sent, sub: '与发信中心同口径（全量客户）' }, realOutcomes))} />

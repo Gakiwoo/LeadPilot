@@ -5,7 +5,9 @@ import {
   PROVIDERS, resolveRegionPolicy, route, gatewayBaseUrl, getGatewayDiagnostics, runEvalGate,
   type EvalRunResult, type GatewayDiagnostics,
 } from '@/services/adapters'
-import { minimizeForModel } from '@/domain/compliance'
+import { minimizeForModel, downloadJson } from '@/domain/compliance'
+import { SCHEMA_VERSION } from '@/data/repository'
+import { DEMO_ENABLED } from '@/store/demo-bootstrap'
 import { useAppStore } from '@/store/useAppStore'
 import { Badge, Button, Card, DemoBanner, Field, SectionTitle, Toggle } from '@/components/ui'
 
@@ -38,6 +40,23 @@ export default function SettingsView() {
 
   const setProfile = (patch: Partial<CompanyProfile>) => updateSettings({ profile: { ...settings.profile, ...patch } })
   const setLlm = (patch: Partial<Settings['llm']>) => updateSettings({ llm: { ...settings.llm, ...patch } })
+
+  /** P0-4：导出本地数据完整快照。只导 localStorage，服务端导入客户库不在其中 */
+  const exportAllData = () => {
+    const s = useAppStore.getState()
+    downloadJson(`leadpilot-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+      exportedAt: new Date().toISOString(),
+      schemaVersion: SCHEMA_VERSION,
+      scope: 'browser-localStorage',
+      note: '仅包含浏览器本地数据（客户 / 任务 / 草稿 / 模板 / 序列 / 设置）；服务端 SQLite 中经 CSV 导入的客户库不在本文件内',
+      data: {
+        companies: s.companies, tasks: s.tasks, outreach: s.outreach, settings: s.settings,
+        templates: s.templates, sequences: s.sequences, crmView: s.crmView,
+      },
+    })
+    showToast('已导出本地数据快照（不含服务端导入客户库）', 'ok')
+  }
+
   const demoFeatures = {
     keywordHits: [], categoryDistance: 0 as const, semanticSimilarity: 0.8, marketMatch: 1,
     importBatches24m: 5, purchaseValueRatio: 1.2, seasonWindow: 1, supplierChangeSignal: 0.5,
@@ -59,13 +78,13 @@ export default function SettingsView() {
 
   return (
     <div className="space-y-3">
-      <DemoBanner text="客户记录、BYOK / Gmail 凭据与采集数据源仍为演示。云端 LLM 网关与任务编排为真实服务；API Key 只从服务端环境变量读取，本页不会保存或回显任何密钥。" />
+      <DemoBanner text="客户记录、BYOK / Gmail 凭据与数据源仍为演示；网关与编排为真实服务，Key 只从服务端环境变量读取，本页不保存也不回显密钥。" />
       <div className="flex gap-4">
         {nav}
         <div className="min-w-0 flex-1 space-y-3">
           {section === '公司资料' && (
             <Card className="p-5">
-              <SectionTitle title="公司资料" desc="这是 AI 写信唯一的事实来源，必须引导用户填完。缺失字段用 [填入xx] 占位符，绝不允许模型推测。" extra={<Badge tone="brand">F10 · F6-1</Badge>} />
+              <SectionTitle title="公司资料" desc="AI 写信的唯一事实来源；缺失字段用 [填入xx] 占位，不允许模型推测。" extra={<Badge tone="brand">F10 · F6-1</Badge>} />
               <div className="grid grid-cols-2 gap-3">
                 <Field label="公司名（英文）"><input className="lp-input" value={settings.profile.companyNameEn} onChange={(e) => setProfile({ companyNameEn: e.target.value })} /></Field>
                 <Field label="公司名（中文）"><input className="lp-input" value={settings.profile.companyNameZh} onChange={(e) => setProfile({ companyNameZh: e.target.value })} /></Field>
@@ -82,7 +101,7 @@ export default function SettingsView() {
                 <Field label="电话"><input className="lp-input" value={settings.profile.phone} onChange={(e) => setProfile({ phone: e.target.value })} /></Field>
               </div>
               <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-                <ShieldCheck size={13} /> 数据最小化检查：发往模型的字段已剔除 {minimizeForModel(demoFeatures, settings.profile).removed.join(' / ')}。
+                <ShieldCheck size={13} /> 发往模型前已剔除：{minimizeForModel(demoFeatures, settings.profile).removed.join(' / ')}。
               </div>
             </Card>
           )}
@@ -111,19 +130,19 @@ export default function SettingsView() {
                   <span className="lp-chip">L4 高价值 → {route({ type: 'judge_import', depth: 4, valueTier: 'high' })}</span>
                 </div>
                 <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-800">
-                  PM 判断：8 家全接的代价是 8 套鉴权 / 限流 / 错误码 / 合规审查。MVP 只落地 2 家跑通路由骨架，其余按适配器接口预留；「支持 8 家」是功能清单，不是 MVP 交付范围。
+                  PM 判断：8 家全接要 8 套鉴权 / 限流 / 错误码 / 合规审查。MVP 只落地 2 家跑通路由骨架，其余按接口预留；「支持 8 家」是功能清单，不是交付范围。
                 </div>
               </Card>
               <Card className="p-5">
                 <SectionTitle title="成本、评测与合规" desc="9.4 / 9.5 / 11.4 的工程纪律" />
                 <div className="grid grid-cols-3 gap-3 text-[11px]">
-                  <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">单任务成本（L2/200）</p><p className="mt-1 text-[18px] font-semibold text-emerald-600">≈ ¥9.9</p><p className="mt-1 leading-4 text-muted">三级路由方案 B；全 GPT-5 约 ¥80，差 8 倍。路由不是优化项，是订阅制的生死线。</p></div>
-                  <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">上线门槛</p><p className="mt-1 text-[18px] font-semibold text-brand-600">integrity + outcome</p><p className="mt-1 leading-4 text-muted">v0.8.0 不做人工标注：可溯源率 ≥ 95%、Rule Compliance 100%、证据逐字可核验 ≥ 95%、真实退信率 ≤ 3%；无真实样本返回 NO_DATA，且不宣称准确率。</p></div>
+                  <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">单任务成本（L2/200）</p><p className="mt-1 text-[18px] font-semibold text-emerald-600">≈ ¥9.9</p><p className="mt-1 leading-4 text-muted">三级路由方案 B；全 GPT-5 约 ¥80，差 8 倍。</p></div>
+                  <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">上线门槛</p><p className="mt-1 text-[18px] font-semibold text-brand-600">integrity + outcome</p><p className="mt-1 leading-4 text-muted">可溯源率 ≥ 95%、Rule Compliance 100%、逐字可核验 ≥ 95%、退信率 ≤ 3%；无样本返回 NO_DATA，不宣称准确率。</p></div>
                   <div className="rounded-lg border border-line p-3"><p className="font-medium text-ink">数据出境</p><p className="mt-1 text-[13px] font-semibold text-ink">{region.group === 'domestic' ? '默认境内组' : '境外需同意'}</p><p className="mt-1 leading-4 text-muted">{region.reason}。EU/EEA/UK 客户 T0/T1 强制境内，T2 默认拒绝。</p></div>
                 </div>
                 <div className="mt-4 space-y-1 border-t border-line pt-3">
-                  <Toggle checked={settings.llm.byokEnabled} onChange={(v) => setLlm({ byokEnabled: v })} label="BYOK 用户自带 API Key（高级选项，默认关闭）" desc="当前为演示开关：不保存任何密钥、不发起探活。真实 BYOK（DPAPI 存储 + 1-token 探活）属规划中；生产 Key 只从服务端环境变量读取。" />
-                  <Toggle checked={settings.llm.regionPolicy === 'domestic_first'} onChange={(v) => setLlm({ regionPolicy: v ? 'domestic_first' : 'quality_first' })} label="默认境内组（合规优先）" desc="关闭则按模型质量最优路由——企业客户会在 IT 审核阶段直接出局，不建议。" />
+                  <Toggle checked={settings.llm.byokEnabled} onChange={(v) => setLlm({ byokEnabled: v })} label="BYOK 用户自带 API Key（高级选项，默认关闭）" desc="演示开关：不保存密钥、不探活。真实 BYOK（DPAPI 存储 + 1-token 探活）属规划中。" />
+                  <Toggle checked={settings.llm.regionPolicy === 'domestic_first'} onChange={(v) => setLlm({ regionPolicy: v ? 'domestic_first' : 'quality_first' })} label="默认境内组（合规优先）" desc="关闭则按质量最优路由，企业 IT 审核容易出局，不建议。" />
                 </div>
               </Card>
             </>
@@ -134,7 +153,7 @@ export default function SettingsView() {
               <Card className="p-5">
                 <SectionTitle
                   title="云端网关实时状态"
-                  desc={`真实运行于 ${gatewayBaseUrl}；Key 只从服务端环境变量读取，不落库、不进日志、不回传前端`}
+                  desc={`运行于 ${gatewayBaseUrl}；Key 只读服务端环境变量，不落库、不进日志、不回传前端`}
                   extra={<Badge tone={gateway?.mode === 'configured' ? 'emerald' : 'amber'}>{gateway?.mode === 'configured' ? '已配置 Key' : gateway?.online ? '在线 · 未配 Key' : gateway ? '离线' : '探测中'}</Badge>}
                 />
                 <div className="grid grid-cols-5 gap-3 text-[11px]">
@@ -154,21 +173,21 @@ export default function SettingsView() {
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Button size="sm" disabled={probing} onClick={() => void probeGateway()}><RefreshCw size={12} className={probing ? 'animate-spin' : ''} /> {probing ? '检测中…' : '重新检测网关'}</Button>
                   <Button size="sm" disabled={diagLoading} onClick={() => void loadDiagnostics()}><Activity size={12} /> 刷新审计</Button>
-                  <span className="text-[11px] text-muted">{gateway?.reason ?? '探测失败时界面明确显示离线，不会伪造在线状态。'}</span>
+                  <span className="text-[11px] text-muted">{gateway?.reason ?? '探测失败即显示离线，不伪造在线。'}</span>
                 </div>
                 {gateway?.mode === 'offline' && (
                   <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-800">
-                    <strong>云端服务不可达（offline）</strong>：这既不是 E6005「未配 Key」，也不是 E6008「快照未锁定」。
-                    请先启动 <code>npm run cloud</code> 并确认 {gatewayBaseUrl} 可访问；在此之前界面只显示本地规则估算，未经模型校验，也不会引导你去配 Key。
+                    <strong>云端服务不可达（offline）</strong>：既不是 E6005「未配 Key」，也不是 E6008「快照未锁定」。
+                    请先启动 <code>npm run cloud</code> 并确认 {gatewayBaseUrl} 可访问；在此之前只显示本地规则估算，未经模型校验。
                     {gateway.reason && <span className="mt-1 block opacity-80">{gateway.reason}</span>}
                   </p>
                 )}
                 {gateway && gateway.mode !== 'configured' && gateway.mode !== 'offline' && (
                   <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-800">
-                    <strong>{(gateway?.configuredCount ?? 0) > 0 && gateway?.pinnedCount === 0 ? '当前为 E6008 降级模式（快照未锁定）' : '当前为 E6005 降级模式'}</strong>：判断与写信请求不会转发给任何 provider，界面把分数改为区间显示并标注「未经模型校验」。
+                    <strong>{(gateway?.configuredCount ?? 0) > 0 && gateway?.pinnedCount === 0 ? '当前为 E6008 降级模式（快照未锁定）' : '当前为 E6005 降级模式'}</strong>：请求不会转发给任何 provider，分数改为区间并标注「未经模型校验」。
                     {(gateway?.configuredCount ?? 0) > 0 && gateway?.pinnedCount === 0
-                      ? '已配 Key 但未锁定 model_version 快照，禁止 -latest 浮动指针。请设置 LEADPILOT_MODEL_VERSION_<PROVIDER_KEY> 为官网可查的具体版本 ID 后重启服务。'
-                      : '配置任一 Key（如 DEEPSEEK_API_KEY）并锁定对应快照后重启云端服务即可走真实调用链，无需改前端代码。'}
+                      ? '已配 Key 但快照未锁定，禁止 -latest 浮动指针；把 LEADPILOT_MODEL_VERSION_<PROVIDER_KEY> 设为具体版本 ID 后重启。'
+                      : '配置任一 Key（如 DEEPSEEK_API_KEY）并锁定快照后重启即走真实调用。'}
                     {gateway?.reason && <span className="mt-1 block opacity-80">{gateway.reason}</span>}
                   </p>
                 )}
@@ -188,7 +207,7 @@ export default function SettingsView() {
                     <Badge tone={gateway.dataSources?.readyCount ? 'emerald' : 'slate'}>
                       {gateway.dataSources ? `${gateway.dataSources.readyCount} / ${gateway.dataSources.total} 已就绪` : '—'}
                     </Badge>
-                    <span>注册表 6 类 · 未接入时编排器显式 demo，绝不写入客户记录</span>
+                    <span>注册表 6 类；未接入时编排器显式 demo，不写入客户记录</span>
                     <span className="mx-1">·</span>
                     <Cpu size={12} className="text-slate-500" />
                     T0 规则抽取：
@@ -201,7 +220,7 @@ export default function SettingsView() {
               <Card className="p-5">
                 <SectionTitle
                   title="点数账本 · T0 事实链 · 评测契约"
-                  desc="v0.6.0 工程口径：服务端如实暴露能力边界，未标注、未扣费、未接数据源一律标出来"
+                  desc="v0.6.0 口径：服务端如实暴露能力边界，未标注 / 未扣费 / 未接数据源一律标出"
                   extra={<Badge tone={gateway?.points ? 'blue' : 'slate'}>{gateway?.points?.ledgerVersion ?? '账本离线'}</Badge>}
                 />
                 <div className="grid grid-cols-4 gap-3 text-[11px]">
@@ -230,13 +249,13 @@ export default function SettingsView() {
                     <strong className="text-ink">网关计费口径</strong>：
                     <span>
                       预扣上限 T0={gateway?.billing?.reservePoints?.T0 ?? '—'} / T1={gateway?.billing?.reservePoints?.T1 ?? '—'} / T2={gateway?.billing?.reservePoints?.T2 ?? '—'} 点；
-                      仅内容校验通过才结算，失败/降级/缓存命中一律全额释放、不扣点；未注入账本的独立网关仍为 audit-only。
+                      仅内容校验通过才结算，失败 / 降级 / 缓存命中全额释放、不扣点；未注入账本的独立网关仍为 audit-only。
                     </span>
                   </p>
                   <p className="flex flex-wrap items-center gap-1.5">
                     <ShieldCheck size={12} className="text-slate-500" />
                     <strong className="text-ink">明确边界</strong>：
-                    <span>{gateway?.points?.note ?? '账本覆盖云端任务与网关真实调用；审计里的 points 是 token 折算估值，只有 billing.charged=true 才代表实际扣点。'}</span>
+                    <span>{gateway?.points?.note ?? '账本覆盖云端任务与网关真实调用；审计里的 points 是 token 折算估值，仅 billing.charged=true 是实际扣点。'}</span>
                   </p>
                   <p className="flex flex-wrap items-center gap-1.5">
                     <Cpu size={12} className="text-blue-600" />
@@ -251,7 +270,7 @@ export default function SettingsView() {
                     <LockKeyhole size={12} className="text-slate-500" />
                     评测口径：
                     <Badge tone="emerald">integrity + outcome</Badge>
-                    <span>v0.8.0 决策不做人工标注：完整性 / 可溯源 / 一致性 + 真实退信率；无真实样本返回 NO_DATA，accuracyClaim 恒 false。</span>
+                    <span>v0.8.0 不做人工标注：完整性 / 可溯源 / 一致性 + 真实退信率；无样本返回 NO_DATA，accuracyClaim 恒 false。</span>
                   </p>
                 </div>
               </Card>
@@ -277,7 +296,7 @@ export default function SettingsView() {
               </Card>
 
               <Card className="p-5">
-                <SectionTitle title="调用审计" desc="只记录元数据（provider / 模型 / token / 点数 / 延迟 / 是否降级），绝不记录 prompt、官网原文或客户邮箱（11.4.4）" />
+                <SectionTitle title="调用审计" desc="只记元数据（provider / 模型 / token / 点数 / 延迟 / 降级），绝不记 prompt、原文或客户邮箱（11.4.4）" />
                 <div className="max-h-[220px] space-y-1 overflow-y-auto">
                   {(diag?.entries ?? []).slice(-14).reverse().map((e, i) => (
                     <div key={`${e.at}-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-canvas px-2.5 py-1.5 font-mono text-[11px]">
@@ -292,12 +311,12 @@ export default function SettingsView() {
                       {e.degraded && <Badge tone="rose">{e.code ?? 'DEGRADED'}</Badge>}
                     </div>
                   ))}
-                  {(!diag || diag.entries.length === 0) && <p className="text-[11px] text-muted">暂无调用记录。点击详情页的「云端判断」或写信页的「生成 2 版」即可产生一条真实审计（含 E6005 降级记录）。</p>}
+                  {(!diag || diag.entries.length === 0) && <p className="text-[11px] text-muted">暂无调用记录。「云端判断」或「生成 2 版」会产生一条真实审计（含 E6005 降级）。</p>}
                 </div>
               </Card>
 
               <Card className="p-5">
-                <SectionTitle title="发布评测门禁" desc="v0.8.0：不做 385 家人工标注；口径为 integrity + outcome。P0 任一不达标阻断内测，没有真实样本就返回 NO_DATA" extra={<Badge tone="rose">P0 阻断项</Badge>} />
+                <SectionTitle title="发布评测门禁" desc="v0.8.0：不做 385 人工标注，口径为 integrity + outcome；P0 任一不达标阻断内测，无真实样本返回 NO_DATA" extra={<Badge tone="rose">P0 阻断项</Badge>} />
                 <div className="grid grid-cols-3 gap-2 text-[11px]">
                   {(diag?.gates?.integrityGate?.p0 ?? diag?.gates?.p0 ?? []).map((k) => {
                     const m = diag?.gates?.integrityGate?.metrics?.[k] ?? diag?.gates?.metrics[k]
@@ -311,7 +330,7 @@ export default function SettingsView() {
                   {!diag?.gates && <p className="text-muted">评测门禁配置不可读（云端服务离线）。</p>}
                 </div>
                 <p className="mt-2 text-[11px] text-muted">
-                  outcome 门禁：硬退信率 ≤ 3%（P0）· 回复率仅观测；样本不足返回 NO_DATA / INSUFFICIENT，永不生成准确率断言。
+                  outcome 门禁：硬退信率 ≤ 3%（P0）· 回复率仅观测；样本不足返回 NO_DATA / INSUFFICIENT，不生成准确率断言。
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={async () => {
@@ -350,9 +369,9 @@ export default function SettingsView() {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
                 <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">接入后账号体检</p><p className="mt-1 leading-5 text-muted">SPF / DKIM / DMARC 记录、账号类型（个人 500 / Workspace 2,000）、账号年龄与预热曲线、历史退信统计。</p></div>
-                <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">凭据存储</p><p className="mt-1 leading-5 text-muted">当前未接入 Gmail 授权，不产生任何凭据。规划：access_token 仅内存、refresh_token 由桌面外壳用 Windows DPAPI 加密，服务端不接触 token。</p></div>
+                <div className="rounded-lg bg-canvas p-3"><p className="font-medium text-ink">凭据存储</p><p className="mt-1 leading-5 text-muted">当前未接入 Gmail 授权，不产生凭据。规划：access_token 仅内存，refresh_token 由桌面外壳用 Windows DPAPI 加密（尚未接入），服务端不接触 token。</p></div>
               </div>
-              <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-800"><Globe2 size={13} className="mt-0.5 shrink-0" /> 用个人 Gmail 做 B2B 开发信本身处于 Google 使用条款灰色地带。产品只能把风险降到最低，无法承诺账号绝不被限制；同时提供 EML 导出兜底。</p>
+              <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-800"><Globe2 size={13} className="mt-0.5 shrink-0" /> 用个人 Gmail 做 B2B 开发信处于 Google 条款灰色地带；产品只能降低风险，无法承诺账号不被限制，另提供 EML 导出兜底。</p>
             </Card>
           )}
 
@@ -364,7 +383,7 @@ export default function SettingsView() {
                 <div className="rounded-lg border border-line p-3"><p className="text-[11px] text-muted">剩余点数</p><p className="mt-1 flex items-center gap-1 text-[20px] font-semibold tabular-nums text-ink"><Coins size={16} className="text-amber-500" />{settings.pointsBalance.toLocaleString()}</p></div>
                 <div className="rounded-lg border border-line p-3"><p className="text-[11px] text-muted">深度点数系数</p><p className="mt-1 text-[13px] font-medium text-ink">L1=1 / L2=2 / L3=4 / L4=8 点每客户</p></div>
               </div>
-              <p className="mt-3 text-[11px] leading-5 text-muted">L2/200 任务约 ¥9.9，¥199 套餐含 7.5 个 L2 任务时毛利约 63%；若用户全部跑 L4 会吃光毛利，建议给 L4 单独设更高点数系数并在 UI 明示（Q11）。</p>
+              <p className="mt-3 text-[11px] leading-5 text-muted">L2/200 任务约 ¥9.9，¥199 套餐含 7.5 个 L2 任务时毛利约 63%；全跑 L4 会吃光毛利，建议 L4 单独设更高系数并在 UI 明示（Q11）。</p>
             </Card>
           )}
 
@@ -380,15 +399,18 @@ export default function SettingsView() {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 text-[11px]">
                 <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Database size={13} /> 本地数据</p><p className="mt-1 leading-5 text-muted">当前为浏览器 localStorage（键 <code>leadpilot.state.v1</code>）。桌面外壳的 SQLite / SQLCipher 属规划中，尚未接入。</p></div>
-                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Trash2 size={13} /> 清除与重置</p><p className="mt-1 leading-5 text-muted">当前仅提供「清空并重置演示数据」（下方按钮）。一键导出全部数据、关闭统计上报等属规划中，尚未实现。</p></div>
+                <div className="rounded-lg bg-canvas p-3"><p className="flex items-center gap-1 font-medium text-ink"><Trash2 size={13} /> 清除与重置</p><p className="mt-1 leading-5 text-muted">支持导出本地快照（下方按钮）；「清空并重置演示数据」会删除全部本地客户与草稿。关闭统计上报尚属规划中。</p></div>
               </div>
-              <Button size="sm" variant="danger" className="mt-3" onClick={() => { if (window.confirm('将清空所有本地演示数据并重新生成，确认？')) resetDemo() }}><Trash2 size={12} /> 清空并重置演示数据</Button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" onClick={exportAllData}><Database size={12} /> 导出全部数据（JSON）</Button>
+                <Button size="sm" variant="danger" onClick={() => { if (window.confirm(DEMO_ENABLED ? '将清空所有本地数据并重新生成演示客户，确认？' : '将清空所有本地数据（正式构建不含演示数据），确认？')) resetDemo() }}><Trash2 size={12} /> {DEMO_ENABLED ? '清空并重置演示数据' : '清空本地数据'}</Button>
+              </div>
             </Card>
           )}
 
           {section === '待决策项' && (
             <Card className="p-5">
-              <SectionTitle title="M0 结束前必须拍板的 11 项" desc="PM 建议已给出，红色为会阻塞研发的关键路径" />
+              <SectionTitle title="M0 结束前必须拍板的 11 项" desc="PM 建议已给出，红色为阻塞研发的关键路径" />
               <div className="space-y-1.5 text-[11px]">
                 {([
                   ['Q1', '海关数据源预算', '建议 A：先采购美/印/越 3 国，用真实使用数据验证付费意愿后再扩'],

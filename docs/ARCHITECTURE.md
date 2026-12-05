@@ -111,7 +111,9 @@
 
 ## ADR-007 · 列表渲染策略
 
-PRD 指定 TanStack Table + 虚拟滚动。本次基线用原生 `<table>` + CSS `content-visibility: auto` + `contain-intrinsic-size`，1,000 行量级可保持流畅且少两个依赖。
+PRD 指定 TanStack Table + 虚拟滚动。本次基线用原生 `<table>`，并在 `CompanyList` 的行上启用 `content-visibility: auto` + `contain-intrinsic-size`，用于降低离屏行的样式与布局成本。
+
+**注意口径**：只有客户名单（`CompanyList`）用了这套 CSS；CRM 主表（`CrmView`）目前是**全量渲染、无虚拟滚动、无分页**，1,000 行的实际表现**尚未压测**（见下方「性能基线」表中 AC-13 的 ⚠️）。不要据本条 ADR 认为「1,000 行已流畅」。
 
 **何时升级**：出现列拖拽排序、列宽记忆、单元格编辑、分组聚合需求时（PRD F3-1 要求），换 TanStack Table + TanStack Virtual，不要继续手写。当前实现刻意没做这几项，详见 `PRD-COVERAGE.md`。
 

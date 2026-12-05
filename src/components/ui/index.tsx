@@ -251,7 +251,7 @@ export function DemoBanner({ text }: { text?: string }) {
   return (
     <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
       <AlertTriangle size={14} className="shrink-0" />
-      <span><strong>演示模式</strong> · {text ?? '采集、模型判断与 Gmail 均未真实接入，全部结果为本地预置数据。界面与评分逻辑为真实实现。'}</span>
+      <span><strong>演示模式</strong> · {text ?? '采集、模型判断与 Gmail 未接入，结果均为本地预置数据。'}</span>
     </div>
   )
 }

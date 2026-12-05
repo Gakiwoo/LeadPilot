@@ -40,7 +40,7 @@ export default function CompanyList() {
       STATUS_DEFS.find((s) => s.key === c.status)?.zh ?? c.status, c.note,
     ]))
     downloadCsv(`LeadPilot-选中客户-${new Date().toISOString().slice(0, 10)}.csv`, csv)
-    showToast(`已导出 ${selectedCompanies.length} 家（UTF-8 BOM，Excel 中文不乱码）`, 'ok')
+    showToast(`已导出 ${selectedCompanies.length} 家（UTF-8 BOM）`, 'ok')
   }
 
   const batchDraft = () => {
@@ -63,14 +63,14 @@ export default function CompanyList() {
       else blocked += 1
     }
     showToast(blocked
-      ? `已为 ${created} 家创建本地草稿，${blocked} 家因状态不可流转被拒（退订/无效为不可逆终态）`
-      : `已为 ${created} 家创建本地草稿（演示：未调用 Gmail API）；批量直接发送不提供`, blocked ? 'warn' : 'ok')
+      ? `已建 ${created} 封本地草稿，${blocked} 家状态不可流转（退订/无效为终态）`
+      : `已建 ${created} 封本地草稿（未调用 Gmail API）；批量直发不提供`, blocked ? 'warn' : 'ok')
     if (created) clearSelection()
   }
 
   return (
     <div className="space-y-3">
-      <DemoBanner text="48 家公司为本地预置演示数据（demo: true），不是真实采集结果；评分卡为规则估算、未经模型校验（E6005 降级口径）。" />
+      <DemoBanner text="48 家为本地演示数据（demo: true）；评分卡为规则估算，未经模型校验（E6005 降级）。" />
       <Card className="p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_FILTERS.map((q) => (
@@ -223,7 +223,7 @@ export default function CompanyList() {
 
       <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted">
         <ShieldAlert size={12} className="text-rose-500" />
-        产品不提供「批量直接发送」（PRD F3-3 唯一被禁止的批量操作）；当前可展开筛选、勾选后批量改状态；拖拽列、行内改状态与列配置持久化尚未实现。
+        不提供「批量直接发送」（PRD F3-3 唯一禁止的批量操作）；可筛选后勾选批量改状态；拖拽列、行内改状态与列配置持久化尚未实现。
       </p>
     </div>
   )

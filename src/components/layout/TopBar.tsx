@@ -44,7 +44,7 @@ export default function TopBar() {
         <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-700">
           <Wifi size={13} /> 本地评分引擎在线
         </div>
-        <div title={gateway?.reason ?? '云端网关实时探测结果；未配置 API Key 时判断请求明确降级为 E6005'} className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${gatewayTone}`}>
+        <div title={gateway?.reason ?? '云端网关实时探测；未配 Key 时判断明确降级为 E6005'} className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${gatewayTone}`}>
           <ServerCog size={13} /> {gatewayLabel}
         </div>
         <div className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] text-slate-600">
@@ -53,8 +53,8 @@ export default function TopBar() {
         </div>
         <div
           title={gateway?.mode === 'configured'
-            ? '模型网关已配置 Key，可发起真实判断；采集数据源与 Gmail 仍未接入，客户记录仍为演示数据'
-            : '采集、模型、Gmail 均未真实接入，客户记录为演示数据'}
+            ? '网关已配 Key，可真实判断；采集与 Gmail 未接入，客户记录为演示'
+            : '采集、模型、Gmail 均未接入，客户记录为演示'}
           className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-700"
         >
           <FlaskConical size={13} /> {gateway?.mode === 'configured' ? '混合模式' : 'DEMO'}

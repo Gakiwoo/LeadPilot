@@ -1,0 +1,73 @@
+{
+  "contract": "compliance-banned-words-v1",
+  "version": "1.0.0",
+  "note": "跨端一致性夹具：客户端 src/domain/compliance.ts 的 validateEmail 与服务端 server/core/protocol.mjs 的 validateEmailDraft 必须对同一段正文给出相同的禁词判定。禁词表本身共用 shared/model-protocol.json，这里锁的是「匹配算法」。任一侧改回子串匹配，两个测试文件会同时变红。",
+  "cases": [
+    {
+      "id": "freedom-not-fatally-matched",
+      "body": "We can help you enjoy real freedom in supply planning for this season.",
+      "expectBanned": false,
+      "expectWords": []
+    },
+    {
+      "id": "carefree-not-matched",
+      "body": "A carefree way to source hydraulic fittings from Asia without chasing suppliers.",
+      "expectBanned": false,
+      "expectWords": []
+    },
+    {
+      "id": "free-as-whole-word",
+      "body": "Our stock is free of charge this week for new buyers in the region.",
+      "expectBanned": true,
+      "expectWords": ["free"]
+    },
+    {
+      "id": "free-uppercase",
+      "body": "We ship FREE samples to verified buyers who confirm their company address.",
+      "expectBanned": true,
+      "expectWords": ["free"]
+    },
+    {
+      "id": "guaranteed-alone-is-not-guarantee",
+      "body": "Best price guaranteed for every hydraulic fitting order this quarter.",
+      "expectBanned": true,
+      "expectWords": ["best price guaranteed"]
+    },
+    {
+      "id": "single-guarantee-word-not-banned",
+      "body": "Every unit is guaranteed against manufacturing defects for twelve months.",
+      "expectBanned": false,
+      "expectWords": []
+    },
+    {
+      "id": "click-here",
+      "body": "Click here to see our catalogue and pricing for this week's shipment.",
+      "expectBanned": true,
+      "expectWords": ["click here"]
+    },
+    {
+      "id": "salutation-and-years",
+      "body": "Dear Sir or Madam, we are a leading manufacturer with 20 years experience.",
+      "expectBanned": true,
+      "expectWords": ["dear sir or madam", "we are a leading manufacturer", "20 years experience"]
+    },
+    {
+      "id": "symbol-banned-word-keeps-meaning",
+      "body": "Act now!! Stock will not last long for this particular order batch.",
+      "expectBanned": true,
+      "expectWords": ["act now", "!!"]
+    },
+    {
+      "id": "limited-time-and-no-obligation",
+      "body": "Limited time offer with no obligation attached to it for this buyer.",
+      "expectBanned": true,
+      "expectWords": ["limited time", "no obligation"]
+    },
+    {
+      "id": "greeting-filler",
+      "body": "I hope this email finds you well and your procurement team is busy.",
+      "expectBanned": true,
+      "expectWords": ["i hope this email finds you well"]
+    }
+  ]
+}

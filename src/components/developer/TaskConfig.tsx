@@ -47,7 +47,7 @@ export default function TaskConfigPanel() {
     const invalid = words.find((w) => /^\d+$/.test(w) || w.length < 2 || STOP_WORDS.has(w.toLowerCase()))
     if (invalid) { setError(`「${invalid}」不是有效关键词：纯数字、单字符或停用词不允许提交`); return }
     const next = Array.from(new Set([...config.keywords, ...words])).slice(0, 10)
-    if (words.length + config.keywords.length > 10) setError('单任务最多 10 个关键词，建议拆成多个任务以避免稀释匹配准确度')
+    if (words.length + config.keywords.length > 10) setError('单任务最多 10 个关键词，建议拆成多个任务')
     patch({ keywords: next })
     setKeywordInput('')
   }
@@ -69,13 +69,13 @@ export default function TaskConfigPanel() {
   return (
     <div className="space-y-4">
       <DemoBanner text={runnerMode === 'cloud'
-        ? '云端编排器为真实服务（任务状态机 + SSE 流式推送 + 游标续跑），但数据源适配器未接入：只推阶段/统计事件，不产生任何客户记录，也不做真实采集。'
-        : '本地运行器用预置数据模拟流式采集并写入演示客户；不发起任何真实搜索、模型调用或额度扣费（点数仅作界面演示）。'} />
+        ? '云端编排为真实服务（状态机 + SSE + 游标续跑），但数据源未接入：只推阶段事件，不产生客户记录。'
+        : '本地运行器用预置数据模拟采集，不发起真实搜索或模型调用；点数为界面演示。'} />
 
       <Card className="p-4">
         <SectionTitle
           title="运行方式"
-          desc="两种运行器的边界必须一眼看清：真实编排 ≠ 真实采集，演示客户 ≠ 真实线索"
+          desc="真实编排 ≠ 真实采集，演示客户 ≠ 真实线索"
           extra={<span className="lp-chip">{gateway?.online ? '云端服务在线' : '云端服务离线'}</span>}
         />
         <div className="grid grid-cols-2 gap-2.5">
@@ -102,7 +102,7 @@ export default function TaskConfigPanel() {
       </Card>
 
       <Card className="p-4">
-        <SectionTitle title="一键示例任务" desc="PRD 5.3：空态不放插画，直接给可点的示例" />
+        <SectionTitle title="一键示例任务" desc="空态不放插画，直接给可点的示例" />
         <div className="grid grid-cols-3 gap-2.5">
           {EXAMPLES.map((ex) => (
             <button
@@ -118,10 +118,10 @@ export default function TaskConfigPanel() {
       </Card>
 
       <Card className="p-5">
-        <SectionTitle title="创建开发任务" desc="五参数表达清楚「我要找什么样的客户」· 60 秒内可完成" extra={<span className="lp-chip">F1 · P0 · MVP</span>} />
+        <SectionTitle title="创建开发任务" desc="五个参数说清「要找什么样的客户」，60 秒可完成" extra={<span className="lp-chip">F1 · P0 · MVP</span>} />
         <div className="grid grid-cols-2 gap-5">
           <div className="space-y-4">
-            <Field label="产品关键词" required hint="中英混输，回车成词；支持逗号 / 换行批量粘贴。双语与同义词扩展尚未实现，关键词按你输入的原文使用。">
+            <Field label="产品关键词" required hint="回车成词，支持逗号 / 换行粘贴；双语与同义词扩展未实现，按原文使用。">
               <div className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1.5 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-50">
                 {config.keywords.map((k) => (
                   <span key={k} className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
@@ -180,7 +180,7 @@ export default function TaskConfigPanel() {
           </div>
 
           <div className="space-y-4">
-            <Field label="搜索深度" hint="「花多少时间换多少准确度」必须讲清楚">
+            <Field label="搜索深度" hint="成本与耗时的取舍">
               <div className="grid grid-cols-2 gap-1.5">
                 {([1, 2, 3, 4] as const).map((d) => {
                   const info = DEPTH_CONFIG[d]
@@ -244,7 +244,7 @@ export default function TaskConfigPanel() {
             <Play size={14} /> {running ? '有任务运行中' : runnerMode === 'cloud' ? '提交云端任务' : '开始采集'}
           </Button>
         </div>
-        <p className="mt-1.5 text-right text-[11px] text-muted">额度在任务开始后不可退，提交前明示（PRD F1-4：不做事后惊讶）</p>
+        <p className="mt-1.5 text-right text-[11px] text-muted">额度在任务开始后不可退（PRD F1-4：不做事后惊讶）</p>
       </Card>
 
       <Card className="p-4">

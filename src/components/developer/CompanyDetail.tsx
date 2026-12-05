@@ -52,9 +52,9 @@ export default function CompanyDetail({ company, onClose }: { company: Company |
             disabled={judging}
             title={gateway?.online
               ? gateway.mode === 'configured'
-                ? '向云端网关发起真实 T1 判断；客户端会再做一次 schema + 证据校验'
-                : '网关在线但未配置 API Key：本次将明确返回 E6005 降级，并把分数改为区间显示'
-              : '云端网关离线，点击会明确显示不可达降级，不会伪造判断'}
+                ? '向云端发起真实 T1 判断；客户端会再做一次 schema + 证据校验'
+                : '网关在线但未配 Key：本次返回 E6005 降级，分数改为区间显示'
+              : '网关离线，点击会明确显示不可达降级，不伪造判断'}
             onClick={() => void judgeWithGateway(c.id)}
           >
             <CloudCog size={13} className={judging ? 'animate-spin' : ''} /> {judging ? '判断中…' : '云端判断'}
@@ -95,8 +95,8 @@ export default function CompanyDetail({ company, onClose }: { company: Company |
             {gatewayResult.reason && <p className="mt-1.5 pl-5 text-[11px] leading-4 text-amber-800">{gatewayResult.reason}</p>}
             <p className="mt-1.5 pl-5 text-[11px] leading-4 text-slate-500">
               {gatewayResult.degraded
-                ? '按 PRD F0-4：不静默回退、不编造模型结论，分数改区间显示并下调置信度。配置 API Key 后重新点击即可走真实链路。'
-                : '模型只输出离散枚举与证据，分数仍由本地代码按固定公式合成；证据引用须能在官网原文中命中。'}
+                ? '不静默回退、不编造结论；分数改区间并下调置信度，配 Key 后重试即可走真实链路。'
+                : '模型只输出枚举与证据，分数由本地代码合成；引用须能在原文中命中。'}
             </p>
           </div>
         )}
@@ -211,7 +211,7 @@ export default function CompanyDetail({ company, onClose }: { company: Company |
               ))}
               <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-[11px] leading-4 text-emerald-800">
                 <ShieldCheck size={12} className="mt-0.5 shrink-0" />
-                <span>数据最小化：发往模型的请求体已硬性剔除 {minimized.removed.join(' / ')}（PRD 11.4.1）。</span>
+                <span>数据最小化：发往模型前已剔除 {minimized.removed.join(' / ')}（PRD 11.4.1）。</span>
               </div>
             </Card>
           </section>

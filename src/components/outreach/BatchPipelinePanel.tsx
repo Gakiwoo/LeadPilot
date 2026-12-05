@@ -38,6 +38,7 @@ type Candidate = {
 
 export default function BatchPipelinePanel() {
   const settings = useAppStore((s) => s.settings)
+  const loadServerCompanies = useAppStore((s) => s.loadServerCompanies)
   const showToast = useAppStore((s) => s.showToast)
 
   const profile = settings.profile
@@ -64,8 +65,10 @@ export default function BatchPipelinePanel() {
   const refresh = () => {
     void getBatchHealth().then(setHealth)
     void listImportedCompanies().then((r) => setServerCompanies(r.companies ?? []))
+    // P0-1：导入 / 抓取 / 研判之后同步刷新「客户开发」页的导入客户只读区
+    void loadServerCompanies()
   }
-  useEffect(refresh, [])
+  useEffect(refresh, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setField = (key: keyof DraftSender, value: string) => setSender((s) => ({ ...s, [key]: value }))
   const footer = buildComplianceFooter(sender)
@@ -106,8 +109,8 @@ export default function BatchPipelinePanel() {
     setFetched(r); setBusy(null); refresh()
     if (!r.ok) showToast(`抓取未完成：${r.code ?? 'E4012'}（${r.reason ?? '见下方明细'}）`, 'warn')
     else if (r.summary?.failed) {
-      showToast(`已抓取 ${r.summary.fetched} 家，失败 ${r.summary.failed} 家（逐条标 missing_source，不编造原文）`, 'warn')
-    } else showToast(`已抓取 ${r.summary?.fetched ?? 0} 家官网原文；抓取 ≠ 采集，商业数据源仍 0/6`, 'ok')
+      showToast(`已抓取 ${r.summary.fetched} 家，失败 ${r.summary.failed} 家（标 missing_source，不编造原文）`, 'warn')
+    } else showToast(`已抓取 ${r.summary?.fetched ?? 0} 家官网原文；抓取 ≠ 采集，数据源仍 0/6`, 'ok')
   }
 
   async function doJudge() {
@@ -116,7 +119,7 @@ export default function BatchPipelinePanel() {
     setJudged(r); setBusy(null); refresh()
     if (!r.ok) showToast(`批量研判未启动：${r.code ?? 'E6005'}`, 'warn')
     else if (r.summary?.degraded || r.summary?.failed) {
-      showToast(`T0 规则抽取已执行；模型判断成功 ${r.summary.succeeded} / 降级 ${r.summary.degraded} / 失败 ${r.summary.failed}（未配 Key 时如实降级）`, 'warn')
+      showToast(`T0 规则抽取已执行；模型判断：成功 ${r.summary.succeeded} / 降级 ${r.summary.degraded} / 失败 ${r.summary.failed}（未配 Key 如实降级）`, 'warn')
     } else showToast(`批量研判完成：${r.summary?.succeeded ?? 0} 家取得真实模型判断`, 'ok')
   }
 
@@ -148,7 +151,7 @@ export default function BatchPipelinePanel() {
   async function doExport() {
     if (!identityReady) { showToast('请先补全发件人身份（姓名 / 邮箱 / 公司 / 物理地址），合规尾巴不能为空', 'warn'); return }
     if (!candidates.length) {
-      showToast('没有可导出的草稿：先执行「批量出信」；若模型降级，需显式点「用本地模板补齐（DEMO）」', 'warn')
+      showToast('无可导出草稿：先「批量出信」；模型降级时需点「用本地模板补齐（DEMO）」', 'warn')
       return
     }
     // 服务端 checkExportGates 是最终闸门（G2 抑制表 / D 级禁发 / C 级确认 / 正文与尾巴）；
@@ -173,7 +176,7 @@ export default function BatchPipelinePanel() {
         ? r.blocked[0].reasons.join('；')
         : (r.reason ?? '见下方闸门明细')
       const hint = /未导入客户库|knownDomains|服务端持久化|退订/.test(firstReason)
-        ? ' · 请先在「导入线索」把域名导入云端客户库；命中 G2 抑制名单的域名不可导出'
+        ? ' · 请先在「导入线索」导入域名；命中 G2 的域名不可导出'
         : ''
       showToast(`导出被拒绝：${r.code ?? 'E6005'}（${firstReason}）${hint}`, 'warn')
     }
@@ -184,7 +187,7 @@ export default function BatchPipelinePanel() {
       <div className="flex flex-wrap items-center gap-2">
         <SectionTitle
           title="批量 SDR 管道（内测）"
-          desc="导入线索 → 批量研判 → 批量出信 → 导出草稿 / 回写结果"
+          desc="导入 → 批量研判 → 批量出信 → 导出草稿 / 回写结果"
           extra={<Database size={15} className="text-brand-500" />}
         />
         <Badge tone="brand">定位 · 自动获客</Badge>
@@ -192,8 +195,8 @@ export default function BatchPipelinePanel() {
         {health?.circuitOpen && <Badge tone="rose">退信熔断中</Badge>}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] leading-4 text-muted">
-        <span>三步共用云端客户库：导出项只来自批量出信结果或显式本地模板（DEMO）</span>
-        <span>导入 ≠ 采集：origin=user_imported；官网原文由你指定 URL 抓取（user_directed_fetch），仍非系统采集</span>
+        <span>三步共用云端客户库；导出项只来自批量出信或显式本地模板（DEMO）</span>
+        <span>导入 ≠ 采集：origin=user_imported；原文按你给的 URL 抓取（user_directed_fetch）</span>
         <span>导出 ≠ 发送：只生成 mbox，状态不自动置 sent</span>
         <span>数据源仍 0/6 未接入 · 标注契约 legacy（v0.8.0 不做人工标注）</span>
         <span>云端客户库 {health?.companies ?? 0} 家 · 有原文 {withSource} · 有邮箱 {withEmail} · 已研判 {health?.judged ?? 0} · 今日导出 {health?.exportedToday ?? 0}/100</span>
@@ -224,7 +227,7 @@ export default function BatchPipelinePanel() {
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink"><Sparkles size={13} />2 · 抓取原文 + 批量研判</div>
           <p className="h-[64px] overflow-auto rounded-lg border border-line bg-canvas px-2.5 py-2 text-[11px] leading-4 text-slate-700">
-            抓取只针对你导入的公司：用 CSV 里的 website/source_url（缺省 <code>https://域名</code>），robots 遵从、每域限速、拒绝私网地址；原文标 <code>user_directed_fetch</code>，<strong>不是系统采集</strong>。抓不到就标 <code>missing_source</code>，不编造原文。
+            只抓你导入的公司：用 CSV 的 website/source_url（缺省 <code>https://域名</code>），robots 遵从、每域限速、拒私网地址。原文标 <code>user_directed_fetch</code>，<strong>不是系统采集</strong>；抓不到标 <code>missing_source</code>，不编造。
           </p>
           <Button size="sm" variant="primary" disabled={busy === 'fetch'} onClick={doFetch}>
             {busy === 'fetch' ? '抓取中…' : '抓取缺原文公司（最多 10 家）'}
@@ -324,7 +327,7 @@ export default function BatchPipelinePanel() {
 
       <div className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-4 text-amber-900">
         <ShieldAlert size={12} className="mt-0.5 shrink-0" />
-        <span>内测边界：OAuth / CASA Tier 2、EV 签名、provider 快照与法务意见仍是正式发布门禁；v0.8.0 决策不做 385 人工标注与商业数据源采购，评测改看 integrity + outcome 且不宣称准确率。本面板不提供「批量直接发送」，批量与真发之间必须保留人的一次确认。</span>
+        <span>内测边界：OAuth / CASA Tier 2、EV 签名、provider 快照与法务意见仍是发布门禁；v0.8.0 不做 385 人工标注与商业数据源采购，评测看 integrity + outcome，不宣称准确率。不提供「批量直接发送」，批量与真发之间保留一次人工确认。</span>
       </div>
     </Card>
   )

@@ -15,7 +15,7 @@ export default function ExecutionView({ task }: { task: DevTask }) {
 
   return (
     <div className="space-y-4">
-      <DemoBanner text="执行进度与阶段日志由本地模拟 runner 推进；云端模式会真实创建任务并走 SSE 推送，但采集数据源仍为演示适配器。" />
+      <DemoBanner text="本地模式由模拟 runner 推进；云端模式真实创建任务并走 SSE，但数据源仍为演示适配器。" />
       <Card className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -66,7 +66,7 @@ export default function ExecutionView({ task }: { task: DevTask }) {
             { label: '候选公司', value: p.candidates.toLocaleString(), sub: '检索管道发现的原始候选' },
             { label: '已入库', value: p.stored.toLocaleString(), sub: '规范化去重后写入本地' },
             { label: '已达标', value: `${p.qualified} / ${task.config.targetCount}`, sub: `达成率 ${Math.round((p.qualified / task.config.targetCount) * 100)}%` },
-            { label: '预计剩余', value: `${p.etaRange[0]}–${p.etaRange[1]} 分钟`, sub: '区间估算，不显示精确到秒的假数' },
+            { label: '预计剩余', value: `${p.etaRange[0]}–${p.etaRange[1]} 分钟`, sub: '区间估算，不显示假精度' },
           ].map((s) => (
             <div key={s.label} className="rounded-lg border border-line bg-canvas px-3 py-2.5">
               <p className="text-[11px] text-muted">{s.label}</p>
@@ -76,17 +76,17 @@ export default function ExecutionView({ task }: { task: DevTask }) {
           ))}
         </div>
 
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted"><TrendingUp size={13} className="text-brand-500" /> 前 20 条达标客户在采集过程中即写入下方列表，可提前点开细看，无需等待全部完成（F2-1 流式结果）</p>
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted"><TrendingUp size={13} className="text-brand-500" /> 前 20 条达标客户在采集中即写入下方列表，无需等全部完成（F2-1 流式结果）</p>
         {task.mode === 'cloud' && task.status === 'queued' && (
           <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-800">
             <Clock size={13} className="mt-0.5 shrink-0" />
-            <span><strong>排队中不是卡死</strong>：服务端并发上限 {task.maxConcurrent ?? 3} 已满，本任务按创建顺序（FIFO）排队；任一任务完成 / 暂停 / 中止释放槽位后会自动出队启动，无需重复点击继续。排队与暂停时长不计入硬超时预算，点数预扣在排队时已完成且不会重复扣。</span>
+            <span><strong>排队中不是卡死</strong>：并发上限 {task.maxConcurrent ?? 3} 已满，本任务按 FIFO 排队；有任务完成 / 暂停 / 中止释放槽位后会自动启动，无需重复点继续。排队与暂停不计入硬超时，点数预扣在排队时已完成且不重复扣。</span>
           </p>
         )}
         {task.mode === 'cloud' && (
           <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] leading-5 text-violet-800">
             <CloudCog size={13} className="mt-0.5 shrink-0" />
-            <span><strong>真实编排 ≠ 真实采集</strong>：本任务的阶段推进、计数、单源降级、暂停/续跑/中止与 SSE 推流均由云端服务真实执行；但 6 类数据源适配器与 Playwright 集群未接入，事件中的候选域名是占位标识，<strong>不会写入任何客户记录</strong>。需要带客户的完整链路请切回本地演示运行器。</span>
+            <span><strong>真实编排 ≠ 真实采集</strong>：阶段推进、计数、单源降级、暂停 / 续跑 / 中止与 SSE 推流均由云端真实执行；但 6 类数据源与 Playwright 集群未接入，事件中的域名是占位标识，<strong>不写入任何客户记录</strong>。需要完整客户链路请切回本地演示运行器。</span>
           </p>
         )}
       </Card>
@@ -107,7 +107,7 @@ export default function ExecutionView({ task }: { task: DevTask }) {
 
       <div className="grid grid-cols-2 gap-4">
         <Card className="p-4">
-          <SectionTitle title="分源统计" desc="单源失败不影响整体，且必须显式告知（不允许静默降级）" />
+          <SectionTitle title="分源统计" desc="单源失败不影响整体，但必须显式告知（不静默降级）" />
           <div className="space-y-1.5">
             {p.sources.map((s) => (
               <div key={s.key ?? s.name} className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${s.status === 'warn' ? 'border-amber-200 bg-amber-50' : 'border-line'}`}>
@@ -122,12 +122,12 @@ export default function ExecutionView({ task }: { task: DevTask }) {
             ))}
           </div>
           <p className="mt-2 text-[11px] leading-4 text-amber-700">
-            {p.sources.find((s) => s.status === 'warn')?.reason ?? '某数据源不可用时会在此标注原因，并给出完整性百分比'}
+            {p.sources.find((s) => s.status === 'warn')?.reason ?? '数据源不可用时在此标注原因，并给出完整性百分比'}
           </p>
         </Card>
 
         <Card className="p-4">
-          <SectionTitle title="执行日志" desc={task.mode === 'cloud' ? '事件来自云端 SSE 单向推送，游标由编排器持久化，控制指令走独立 POST' : '断点续跑游标与阶段状态持久化在客户端（演示用 localStorage）'} extra={<span className="lp-chip"><Clock size={11} /> 最近 {p.log.length} 条</span>} />
+          <SectionTitle title="执行日志" desc={task.mode === 'cloud' ? '事件来自云端 SSE 单向推送；游标由编排器持久化，控制走独立 POST' : '续跑游标与阶段状态存在客户端（演示用 localStorage）'} extra={<span className="lp-chip"><Clock size={11} /> 最近 {p.log.length} 条</span>} />
           <div className="h-[186px] space-y-1 overflow-y-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] leading-4">
             {[...p.log].reverse().map((l, i) => (
               <div key={i} className={l.level === 'warn' ? 'text-amber-300' : l.level === 'error' ? 'text-rose-300' : 'text-slate-300'}>

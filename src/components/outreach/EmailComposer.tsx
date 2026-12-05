@@ -60,8 +60,8 @@ export default function EmailComposer({ company, onClose }: { company: Company |
     const canUseGateway = Boolean(gateway?.online && gateway.mode === 'configured' && gateway.configuredCount > 0)
     if (!canUseGateway) {
       fallbackToLocal(gateway?.online
-        ? '网关在线但未配置任何 API Key：/v1/email/generate 会明确返回 E6005。本次使用本地确定性模板，未调用任何模型。'
-        : '云端网关离线。本次使用本地确定性模板，未调用任何模型。')
+        ? '网关在线但未配 Key：/v1/email/generate 会返回 E6005；本次用本地模板，未调用模型。'
+        : '网关离线：本次用本地模板，未调用模型。')
       setGenerating(false)
       return
     }
@@ -93,16 +93,16 @@ export default function EmailComposer({ company, onClose }: { company: Company |
           }
         })
         setMails(built); setSource('gateway')
-        setGatewayNote(`正文由云端 T1 网关真实生成（2 次调用 · ${a.audit?.model ?? '模型'}）。合规尾巴与发送前校验仍由本地代码执行，模型不接触发件人手机号与地址。`)
-        showToast('云端 T1 写信完成：2 版正文均由模型生成，已过 F6-2 硬约束', 'ok')
+        setGatewayNote(`正文由云端 T1 真实生成（2 次调用 · ${a.audit?.model ?? '模型'}）。合规尾巴与发送前校验仍由本地执行，模型不接触手机号与地址。`)
+        showToast('云端 T1 已生成 2 版正文，均过 F6-2 硬约束', 'ok')
       } else {
         const reason = a.reason ?? b.reason ?? '网关未返回可用正文'
-        fallbackToLocal(`云端写信已降级（${a.errorCodes?.join(' / ') ?? 'E6005'}）：${reason} 本次使用本地确定性模板。`)
-        showToast('云端 T1 写信降级，已显式回退本地模板并标注 DEMO', 'warn')
+        fallbackToLocal(`云端写信降级（${a.errorCodes?.join(' / ') ?? 'E6005'}）：${reason}；本次用本地模板。`)
+        showToast('云端写信降级，已回退本地模板并标 DEMO', 'warn')
       }
     } catch {
-      fallbackToLocal('云端写信请求异常，已显式回退本地确定性模板；本次未产生任何模型正文。')
-      showToast('云端 T1 写信异常，已回退本地模板', 'warn')
+      fallbackToLocal('云端写信异常，已回退本地模板；本次无模型正文。')
+      showToast('云端写信异常，已回退本地模板', 'warn')
     } finally {
       setGenerating(false)
     }
@@ -135,8 +135,8 @@ export default function EmailComposer({ company, onClose }: { company: Company |
     }])
     setEdited(''); setActive(0); setSource('local')
     setGatewayNote(rendered.ready
-      ? `已套用模板「${tpl.name}」，正文由模板渲染后注入合规尾巴。本次未调用任何模型。`
-      : `已套用模板「${tpl.name}」，但缺少 ${rendered.missingVars.map((v) => `{{${v}}}`).join('、')} 的取值，正文里已标成 [待填：x]；发送前校验会拦住未填项。`)
+      ? `已套用模板「${tpl.name}」，正文由模板渲染并注入合规尾巴；未调用模型。`
+      : `已套用模板「${tpl.name}」，但缺 ${rendered.missingVars.map((v) => `{{${v}}}`).join('、')} 取值，正文已标 [待填：x]；发送前校验会拦住。`)
     showToast(rendered.ready ? '已套用模板，可以直接改或写入草稿队列' : '已套用模板，但有变量没填上，已标为待填', rendered.ready ? 'ok' : 'warn')
   }
 
@@ -161,7 +161,7 @@ export default function EmailComposer({ company, onClose }: { company: Company |
       return
     }
     onClose()
-    showToast('已写入本地草稿队列，状态自动回写「已生成草稿」；演示模式未调用 Gmail API', 'ok')
+    showToast('已写入本地草稿队列，状态回写「已生成草稿」；演示模式未调用 Gmail API', 'ok')
   }
 
   return (
@@ -183,9 +183,9 @@ export default function EmailComposer({ company, onClose }: { company: Company |
           {source === 'gateway' ? <CloudCog size={12} className="mr-1 inline" /> : null}
           <strong>{source === 'gateway' ? '真实 T1 生成' : '演示模式'}</strong>：
           {gatewayNote || (gateway?.mode === 'configured'
-            ? '网关已配置 Key，点击「生成 2 版」将向云端 T1 发起真实调用；失败时明确降级并标注本地模板。'
-            : '网关未配置 API Key，写信走本地确定性模板（未调用任何模型）。')}
-          <span className="ml-1 opacity-80">F6-2 内容硬约束、个性化锚点、字数/禁词校验与合规尾巴注入始终由代码执行，与生成来源无关。</span>
+            ? '网关已配 Key，「生成 2 版」会真实调用云端 T1；失败则降级并标本地模板。'
+            : '网关未配 Key，写信走本地模板（未调用模型）。')}
+          <span className="ml-1 opacity-80">F6-2 硬约束、个性化锚点、字数/禁词校验与合规尾巴始终由代码执行，与来源无关。</span>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
@@ -235,7 +235,7 @@ export default function EmailComposer({ company, onClose }: { company: Company |
               <div className="rounded-lg border border-line p-3">
                 <p className="mb-1.5 text-[11px] font-medium text-ink">个性化依据</p>
                 <div className="flex flex-wrap gap-1.5">{current.tags.map((t) => <Badge key={t} tone="brand">{t}</Badge>)}</div>
-                <p className="mt-2 text-[11px] leading-4 text-muted">首句必须引用一条可核验的公开事实；事实抓准比文采重要 3 倍以上（PRD F6-5）。</p>
+                <p className="mt-2 text-[11px] leading-4 text-muted">首句须引用一条可核验的公开事实，事实准确比文采更重要（PRD F6-5）。</p>
               </div>
               <div className={`rounded-lg border p-3 ${validation?.passed ? 'border-emerald-200 bg-emerald-50/50' : 'border-rose-200 bg-rose-50/50'}`}>
                 <p className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-ink">

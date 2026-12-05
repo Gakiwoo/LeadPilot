@@ -6,7 +6,7 @@
  * 用 vi.stubGlobal 注入 localStorage / fetch，保持 node 测试环境零依赖。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { localRepository, type PersistedState } from '@/data/repository'
+import { localRepository, migrate, SCHEMA_VERSION, type PersistedState } from '@/data/repository'
 import { buildComplianceFooter, probeGateway, type GatewayHealth } from '@/services/gateway-client'
 
 const KEY = 'leadpilot.state.v1'
@@ -122,5 +122,53 @@ describe('B9 / P2-5 · 网关边界不伪造在线 / 合规尾巴不代生成', 
     expect(footer.split('\n')).toHaveLength(3)
     for (const part of ['Kou', 'ACME Trading', 'Shenzhen, China', 'unsubscribe']) expect(footer).toContain(part)
     expect(footer).not.toMatch(/\[[^\]]{1,40}\]|\{\{[^}]*\}\}/)
+  })
+})
+
+// P0-4（成熟度评估）：旧实现在 version !== 1 时直接 return null——下一次 schema 升级
+// 会把用户全部客户 / 任务 / 模板 / 设置静默清空；配额裁剪也完全静默。
+describe('P0-4 · 版本迁移与写入可见性', () => {
+  it('migrate 接受当前版本并规范化 version', () => {
+    const r = migrate({ version: SCHEMA_VERSION, companies: [] })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.state.version).toBe(SCHEMA_VERSION)
+      expect(r.migratedFrom).toBeNull()
+    }
+  })
+
+  it('migrate 拒绝更新版本的快照，并给出可展示的原因', () => {
+    const r = migrate({ version: SCHEMA_VERSION + 1, companies: [] })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.issue.kind).toBe('newer-version')
+  })
+
+  it('读到更新版本后拒绝写入：绝不用旧构建覆盖新版本数据', () => {
+    vi.stubGlobal('localStorage', fakeStorage({
+      [KEY]: JSON.stringify({ version: SCHEMA_VERSION + 1, companies: [] }),
+    }).storage)
+    expect(localRepository.load()).toBeNull()
+    expect(localRepository.lastLoadIssue()?.kind).toBe('newer-version')
+    expect(localRepository.save(state())).toEqual({ ok: false, reason: 'newer-version' })
+  })
+
+  it('配额降级如实回报裁剪了哪些字段，而不是静默', () => {
+    vi.stubGlobal('localStorage', fakeStorage({}, 1).storage)
+    localRepository.load() // 清掉上一条用例留下的 loadIssue
+    expect(localRepository.save(state())).toEqual({
+      ok: true, truncated: true, dropped: ['sourceTexts', 'evidences', 'judgement'],
+    })
+  })
+
+  it('两次都写失败时返回 quota，不伪造成功', () => {
+    vi.stubGlobal('localStorage', fakeStorage({}, 2).storage)
+    localRepository.load()
+    expect(localRepository.save(state())).toEqual({ ok: false, reason: 'quota' })
+  })
+
+  it('损坏的快照被拒绝并标记为 corrupt，而不是当作空库继续写', () => {
+    vi.stubGlobal('localStorage', fakeStorage({ [KEY]: '{bad json' }).storage)
+    expect(localRepository.load()).toBeNull()
+    expect(localRepository.lastLoadIssue()?.kind).toBe('corrupt')
   })
 })

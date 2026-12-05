@@ -18,6 +18,11 @@ const PROXY_MARKER_HEADERS = [
   'x-real-ip', 'forwarded', 'via',
 ]
 
+/** 有副作用的写方法：只读方法不受 CSRF 校验影响（跨站读本就被 CORS 挡住） */
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+const isWriteMethod = (method) => WRITE_METHODS.has(String(method ?? 'GET').toUpperCase())
+
 export function loopbackPeer(req) {
   const addr = String(req.socket?.remoteAddress ?? '').toLowerCase()
   return LOOPBACK_HOSTS.has(addr)
@@ -119,7 +124,8 @@ export function createSecurity(sec) {
       proxyAware: true,
       rateLimitPerMinute: sec.rateLimit,
       rateTable: rateLimiter.stats(),
-      note: '无令牌时仅「本机直连」免鉴权：需回环监听 + 回环对端 + 无代理标记头；经反向代理 / Nginx 暴露必须设置 LEADPILOT_API_TOKEN，CORS 通配 * 在任何模式下都会被剔除。',
+      csrfGuard: { originAllowlist: true, requireJsonContentType: true },
+      note: '无令牌时仅「本机直连」免鉴权：需回环监听 + 回环对端 + 无代理标记头；经反向代理 / Nginx 暴露必须设置 LEADPILOT_API_TOKEN，CORS 通配 * 在任何模式下都会被剔除。写请求还需 Origin 在白名单内且 Content-Type 为 application/json。',
     }
   }
 
@@ -145,6 +151,42 @@ export function createSecurity(sec) {
   }
 
   /**
+   * CSRF 防线一：Origin 白名单。
+   *
+   * CORS 只决定浏览器能不能「读到」响应，读不到不代表请求没发生——导入客户、批量研判、
+   * 导出 mbox 的副作用在响应被拦之前就已经写完了。浏览器发起跨站请求一定会带 Origin，
+   * 所以对写方法做白名单校验：
+   *  - 无 Origin：非浏览器来源（curl / 脚本 / 同源调用），放行；
+   *  - Origin 为 `null`（沙箱 iframe / file:// 页面）：不可信，拒绝；
+   *  - 不在白名单：拒绝。
+   */
+  function originGuard(req) {
+    if (!isWriteMethod(req.method)) return { ok: true }
+    const raw = req.headers?.origin
+    if (raw === undefined) return { ok: true }
+    const origin = String(raw).trim()
+    if (!origin || origin === 'null') return { ok: false, reason: 'null-origin' }
+    if (sec.cors.includes(origin)) return { ok: true }
+    return { ok: false, reason: 'not-allowlisted', origin }
+  }
+
+  /**
+   * CSRF 防线二：带体的写请求必须是 application/json。
+   *
+   * 跨站「简单请求」只能带 text/plain、表单或 multipart，带 application/json 必然触发预检；
+   * 而非白名单 Origin 的预检拿不到 Access-Control-Allow-Origin，请求根本发不出去。
+   * 无请求体的写请求（pause / resume / abort）不要求 Content-Type。
+   */
+  function contentTypeGuard(req) {
+    if (!isWriteMethod(req.method)) return { ok: true }
+    const declared = Number(req.headers?.['content-length'] ?? 0)
+    if (!(declared > 0) && !req.headers?.['transfer-encoding']) return { ok: true }
+    const sent = String(req.headers?.['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+    if (sent === 'application/json') return { ok: true }
+    return { ok: false, received: sent || 'missing' }
+  }
+
+  /**
    * 本地回环默认免鉴权，但只限「浏览器直连本机」：
    * 设了 token 一律校验；未设 token 而请求带代理标记 / 非回环对端，一律要求 token。
    */
@@ -160,5 +202,8 @@ export function createSecurity(sec) {
     return rateLimiter.check(req.socket?.remoteAddress ?? 'unknown', res)
   }
 
-  return { sec, rateLimiter, securityInfo, applyCors, cors, authOk, rateOk, looksProxied }
+  return {
+    sec, rateLimiter, securityInfo, applyCors, cors, authOk, rateOk, looksProxied,
+    originGuard, contentTypeGuard,
+  }
 }

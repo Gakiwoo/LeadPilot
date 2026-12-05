@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui'
 import TaskConfigPanel from './TaskConfig'
 import ExecutionView from './ExecutionView'
 import CompanyList from './CompanyList'
+import ImportedCompanies from './ImportedCompanies'
 
 type Tab = 'config' | 'execution' | 'list'
 
@@ -41,7 +42,12 @@ export default function DeveloperView() {
 
       {tab === 'config' && <TaskConfigPanel />}
       {tab === 'execution' && (shownTask ? <ExecutionView task={shownTask} /> : null)}
-      {tab === 'list' && <CompanyList />}
+      {tab === 'list' && (
+        <div className="space-y-3">
+          <ImportedCompanies />
+          <CompanyList />
+        </div>
+      )}
     </div>
   )
 }

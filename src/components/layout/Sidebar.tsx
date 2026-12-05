@@ -69,8 +69,8 @@ export default function Sidebar() {
         <p className="mt-2 border-t border-line pt-2 text-[11px] leading-4 text-slate-400">
           {gateway?.online
             ? gateway.mode === 'configured'
-              ? '网关已配置 Key，可发起真实判断；未配置的 provider 仍留空位。'
-              : '网关在线但未配置任何 API Key，判断请求会明确返回 E6005 降级。'
+              ? '网关已配 Key，可真实判断；未配置的 provider 留空位。'
+              : '网关在线但未配 Key，判断请求返回 E6005 降级。'
             : (gateway?.reason ?? '正在探测本地云端服务…')}
         </p>
       </div>

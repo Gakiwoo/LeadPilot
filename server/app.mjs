@@ -83,6 +83,16 @@ export function createApp(opts = {}) {
       // OPTIONS 预检与其它请求一样计入限流，但仍免鉴权（浏览器预检不会携带 Bearer）。
       if (method === 'OPTIONS') { security.cors(res); res.writeHead(204); res.end(); return }
 
+      // CSRF 防线：跨站写请求在鉴权之前就拒绝，绝不让副作用先发生。
+      const origin = security.originGuard(req)
+      if (!origin.ok) {
+        return fail(res, 403, 'E6011', '跨站写请求被拒绝',
+          origin.reason === 'null-origin'
+            ? 'Origin 为 null（沙箱 iframe / file:// 页面），不可信'
+            : `Origin ${origin.origin} 不在 CORS 白名单`,
+          '从白名单地址打开界面（默认 http://127.0.0.1:5180），或把来源加入 LEADPILOT_CORS')
+      }
+
       // /health 供探活与前端启动探测，其余 /v1/* 全部要求鉴权（配置了 token 或对外监听时）
       if (!(method === 'GET' && path === '/health') && !security.authOk(req)) {
         const proxied = !sec.token && security.looksProxied(req)
@@ -93,6 +103,14 @@ export function createApp(opts = {}) {
           proxied
             ? '经反向代理 / Nginx 暴露时，必须设置 LEADPILOT_API_TOKEN 并由客户端携带该令牌'
             : '在请求头加 Authorization: Bearer <LEADPILOT_API_TOKEN>')
+      }
+
+      // 带体的写请求必须是 application/json：跨站「简单请求」发不出这个类型。
+      const bodyType = security.contentTypeGuard(req)
+      if (!bodyType.ok) {
+        return fail(res, 415, 'E6012', '请求体类型不受支持',
+          `收到 ${bodyType.received}，只接受 application/json`,
+          '设置 Content-Type: application/json 后重试')
       }
 
       const matched = router.match(method, path)

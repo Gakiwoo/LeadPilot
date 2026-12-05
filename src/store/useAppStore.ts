@@ -31,6 +31,7 @@ import { createSequencesSlice } from './slices/sequences'
 import { createSettingsSlice } from './slices/settings'
 import { createGatewaySlice } from './slices/gateway'
 import { createResetSlice } from './slices/reset'
+import { createImportedSlice } from './slices/imported'
 import {
   initialCompanies, initialCrmView, initialOutreach, initialSequences, initialSettings, initialTasks, initialTemplates,
 } from './demo-bootstrap'
@@ -49,6 +50,7 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createSettingsSlice(...a),
   ...createGatewaySlice(...a),
   ...createResetSlice(...a),
+  ...createImportedSlice(...a),
   // 初始数据只由 demo-bootstrap 提供，放在最后确保不会被切片里的默认值盖掉
   companies: initialCompanies,
   crmView: initialCrmView,

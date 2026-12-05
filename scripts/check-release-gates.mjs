@@ -498,6 +498,21 @@ function walkTs(dir, out = []) {
     /ADR-032/.test(arch) && /user_directed_fetch/.test(arch)
     && /用户指定/.test(pmDoc),
     'docs/ARCHITECTURE.md · docs/PM-REVIEW.md')
+
+  // P0-6：文档数字漂移的根因是「把实跑结果抄进文档」。这里只约束**文档结尾的最新验证段**，
+  // 历史里程碑里的「当前实跑」保留为当时快照；新写的内容不得再抄数字。
+  const tail = pmDoc.slice(-1500)
+  check('P0-6 最新验证段不再抄写用例数 / 包体，改为指向命令',
+    !/\d+\s*单测/.test(tail)
+    && !/gzip\s*\d+(\.\d+)?\s*kB/.test(tail)
+    && /以实跑为准/.test(tail),
+    'docs/PM-REVIEW.md')
+
+  // P0-6：ADR-007 曾写「1,000 行可保持流畅」，与性能基线表的「未压测」自相矛盾
+  check('P0-6 架构文档不再宣称 1,000 行已流畅，与「未压测」口径一致',
+    !/1,000 行量级可保持流畅/.test(arch)
+    && /尚未压测/.test(arch),
+    'docs/ARCHITECTURE.md')
 }
 
 // 6. v0.6.0：评测 diff / 并发队列必须是真实实现，不能退回占位说明

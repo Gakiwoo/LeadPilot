@@ -3,7 +3,7 @@
  * 这些是「写进代码、不靠自觉」的硬约束，UI 不提供绕过开关。
  */
 import type { CompanyProfile, Contact, EmailValidation, RuleFeatures } from '@/types'
-import { BANNED_WORDS } from './constants'
+import { BANNED_WORDS, BOUNCE_CIRCUIT_THRESHOLD, CONSECUTIVE_HARD_BOUNCE_LIMIT } from './constants'
 
 /** 红线③：不提供无上限群发，批量直接发送在产品层禁用 */
 export const BATCH_DIRECT_SEND_ENABLED = false
@@ -51,9 +51,13 @@ export interface ValidateOptions {
   anchor?: string
 }
 
-/** B3-5：禁词按「词」匹配，不再用 includes 子串，避免 free 误伤 freedom / carefree */
+/**
+ * B3-5：禁词按「词」匹配，不再用 includes 子串，避免 free 误伤 freedom / carefree。
+ * 服务端 server/core/protocol.mjs 的 bannedWordPattern 必须保持同一规则，
+ * 一致性由 tests/fixtures/compliance-parity.json 双侧夹具锁定。
+ */
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-function bannedPattern(word: string): RegExp {
+export function bannedPattern(word: string): RegExp {
   const w = String(word)
   // 仅当禁词以字母/数字开头或结尾时才加边界；"!!" / "100%" 这类符号型禁词保持原义
   const left = /^[A-Za-z0-9]/.test(w) ? '(?<![A-Za-z0-9])' : ''
@@ -138,8 +142,8 @@ export function checkSendGates(input: SendGateInput): SendGateResult {
     failed.push({ gate: 'G3', code: 'E3002', message: `今日已发 ${input.sentToday}/${input.dailyLimit} 封，已加入明日队列` })
   }
 
-  // G4 熔断
-  if (input.bounceRate > 0.03 || input.consecutiveHardBounces >= 5) {
+  // G4 熔断（阈值读共享协议，与导出闸门同一口径）
+  if (input.bounceRate > BOUNCE_CIRCUIT_THRESHOLD || input.consecutiveHardBounces >= CONSECUTIVE_HARD_BOUNCE_LIMIT) {
     failed.push({ gate: 'G4', code: 'E3003', message: `近 24h 硬退信率 ${(input.bounceRate * 100).toFixed(1)}%，已暂停发送，需治理后手动解除` })
   }
 
@@ -188,9 +192,8 @@ export function toCsv(headers: string[], rows: (string | number | null | undefin
   return '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n')
 }
 
-export function downloadCsv(filename: string, csv: string): void {
+function downloadBlob(filename: string, blob: Blob): void {
   if (typeof document === 'undefined') return
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -200,4 +203,13 @@ export function downloadCsv(filename: string, csv: string): void {
   a.remove()
   // B3-5：立即 revoke 会让部分浏览器来不及读取 blob，导出偶发空文件；延迟释放 URL
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function downloadCsv(filename: string, csv: string): void {
+  downloadBlob(filename, new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+}
+
+/** P0-4：导出完整本地数据快照（JSON），用于升级前备份与换机迁移 */
+export function downloadJson(filename: string, data: unknown): void {
+  downloadBlob(filename, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8;' }))
 }

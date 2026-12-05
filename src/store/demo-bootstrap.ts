@@ -40,11 +40,29 @@ export function demoTask(companies: Company[]): DevTask {
   }
 }
 
-const ENV = (import.meta as ImportMeta & { env?: Record<string, string> }).env ?? {}
-
-export const DEMO_ENABLED = ENV.MODE !== 'production' || ENV.VITE_LEADPILOT_DEMO === '1'
+/**
+ * P0-5：演示开关是**构建期常量**（见 config/vite.config.ts 的 define），不是运行时判断。
+ * 生产构建下它被替换成字面量 false，Rollup 据此删掉 `buildDemoCompanies(...)` 的死分支
+ * 与 demo-data 的整条 import 边——演示种子数据因此不进入生产包。
+ */
+export const DEMO_ENABLED = __DEMO_ENABLED__
 
 export const persisted = localRepository.load()
+
+/**
+ * P0-4：读不到本地数据时必须说清楚原因。
+ * 「静默回落演示数据」会让用户以为数据丢了，而这其实可能是版本更新的保护性拒绝。
+ */
+export const initialStorageNotice: string | null = (() => {
+  const issue = localRepository.lastLoadIssue()
+  if (!issue) return null
+  if (issue.kind === 'newer-version') {
+    return `本地数据来自更新版本的 LeadPilot（v${issue.fromVersion ?? '?'}）。当前构建不会读取它，也不会覆盖它；请升级后再打开。`
+  }
+  if (issue.kind === 'unreadable') return '浏览器禁止读取本地存储，本次以空白状态启动，已有数据未受影响。'
+  if (issue.kind === 'no-migration-path') return '本地数据版本需要迁移，但当前构建缺少迁移步骤，本次未加载。'
+  return '本地数据无法解析（可能被截断或损坏），为避免覆盖，本次未加载。'
+})()
 
 export const initialCompanies: Company[] = persisted?.companies?.length
   ? persisted.companies

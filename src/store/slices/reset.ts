@@ -8,7 +8,7 @@ import type { StateCreator } from 'zustand'
 import { localRepository } from '@/data/repository'
 import { buildDemoCompanies } from '@/data/demo-data'
 import { DEFAULT_FILTERS, DEFAULT_SETTINGS } from '../defaults'
-import { demoTask } from '../demo-bootstrap'
+import { demoTask, DEMO_ENABLED } from '../demo-bootstrap'
 import { resetTaskRuntime } from '../runtime'
 import { builtinTemplates } from './templates'
 import { builtinSequences } from './sequences'
@@ -20,9 +20,11 @@ export const createResetSlice: StateCreator<AppState, [], [], ResetSlice> = (set
   resetDemo: () => {
     resetTaskRuntime()
     localRepository.clear()
-    const companies = buildDemoCompanies(48)
+    // P0-5：生产构建不内置演示数据，重置语义退回「清空本地数据」，
+    // 绝不重新生成演示客户——那会让演示数据在正式环境里凭空出现。
+    const companies = DEMO_ENABLED ? buildDemoCompanies(48) : []
     set({
-      companies, tasks: [demoTask(companies)], outreach: [], settings: DEFAULT_SETTINGS,
+      companies, tasks: DEMO_ENABLED ? [demoTask(companies)] : [], outreach: [], settings: DEFAULT_SETTINGS,
       // F11：模板库一并回到出厂集。重置的语义是「回到演示基线」，
       // 留着用户自建模板会让「重置后仍是旧样子」，与用户预期不符。
       templates: builtinTemplates(),
@@ -32,6 +34,6 @@ export const createResetSlice: StateCreator<AppState, [], [], ResetSlice> = (set
       pointsSource: 'local-demo',
       filters: { ...DEFAULT_FILTERS },
     })
-    get().showToast('演示数据已重置', 'ok')
+    get().showToast(DEMO_ENABLED ? '演示数据已重置' : '本地数据已清空', 'ok')
   },
 })

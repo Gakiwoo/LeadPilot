@@ -69,8 +69,8 @@ export interface KpiDisplay {
   note: string
 }
 
-export const DEMO_OUTCOME_NOTE = '演示数据 · 非真实发送结果；真实 outcome 由服务端 /v1/import/outcomes 回写'
-export const DEMO_COUNTER_NOTE = '本地演示计数 · 非真实业务结果'
+export const DEMO_OUTCOME_NOTE = '演示数据 · 真实结果需 /v1/import/outcomes 回写'
+export const DEMO_COUNTER_NOTE = '本地演示计数，非真实业务结果'
 
 /** 结果型 KPI：无真实样本 → 置灰「—」+ DEMO 说明；有真实样本 → 原值、不带 DEMO 标 */
 export function kpiDisplay(input: KpiInput, real: RealOutcomes | null = null): KpiDisplay {

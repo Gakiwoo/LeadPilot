@@ -9,6 +9,7 @@ import OutreachView from '@/components/outreach/OutreachView'
 import EmailComposer from '@/components/outreach/EmailComposer'
 import SettingsView from '@/components/settings/SettingsView'
 import { useAppStore } from '@/store/useAppStore'
+import { initialStorageNotice } from '@/store/demo-bootstrap'
 import { parseHash, toHash } from './router'
 
 function Toast() {
@@ -43,11 +44,17 @@ export default function App() {
   const probeGateway = useAppStore((s) => s.probeGateway)
   const undo = useAppStore((s) => s.undo)
   const gateway = useAppStore((s) => s.gateway)
+  const showToast = useAppStore((s) => s.showToast)
 
   useEffect(() => {
     // 启动时探测云端网关。离线时也保留状态，界面明确显示「网关离线」，不伪造在线。
     void probeGateway()
   }, [probeGateway])
+
+  // P0-4：本地数据读不出来（版本更新 / 损坏 / 存储被禁）时必须当面说清楚，不能静默回落演示数据
+  useEffect(() => {
+    if (initialStorageNotice) showToast(initialStorageNotice, 'warn')
+  }, [showToast])
 
   // 路由 → store：URL 是唯一可分享的入口，刷新 / 直接打开链接都能落到同一视图与同一家公司
   useEffect(() => {
@@ -90,7 +97,7 @@ export default function App() {
         <TopBar />
         {/* B3-5 · 演示/降级提示全站常驻，不再只覆盖 3 个子页 */}
         <div className="shrink-0 border-b border-amber-100 bg-amber-50/70 px-6 py-1.5 text-[11px] leading-4 text-amber-800">
-          <strong>演示模式</strong>·客户记录与商业数据源为演示（0/6）·云端网关与任务编排为真实服务，未配 Key 时模型判断明确返回 E6005 降级·Gmail 未接入，导出 ≠ 发送
+          <strong>演示模式</strong> · 客户与数据源为演示（0/6） · 网关与编排为真实服务 · Gmail 未接入，导出 ≠ 发送
         </div>
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           {activeView === 'developer' && <DeveloperView />}
@@ -98,13 +105,13 @@ export default function App() {
           {activeView === 'outreach' && <OutreachView />}
           {activeView === 'settings' && <SettingsView />}
           <div className="mt-6 border-t border-line pt-3 text-center text-[11px] leading-4 text-slate-400">
-            LeadPilot 猎客 · PRD v1.1 · 评分引擎 / 状态机 / 合规校验 / 云端网关与任务编排为真实实现
+            LeadPilot 猎客 · PRD v1.1 · 评分 / 状态机 / 合规校验 / 网关与编排为真实实现
             {gateway == null || gateway.mode === 'offline'
-              ? ' · 云端服务不可达（offline）：请启动 npm run cloud，这不是 E6005 未配 Key'
+              ? ' · 云端不可达：请启动 npm run cloud（不是 E6005）'
               : gateway.mode === 'configured'
-                ? ' · 模型网关已配 Key，可发起真实判断；采集数据源与 Gmail 仍为演示适配器'
-                : ' · 未配置任何 API Key：模型判断明确返回 E6005 降级，不伪造结果'}
-            <br />客户记录始终为演示数据；本界面不构成法律意见，正式上线前需就 PIPL 与 GDPR 取得执业律师专项意见。
+                ? ' · 网关已配 Key；采集与 Gmail 仍为演示'
+                : ' · 未配 Key：模型判断返回 E6005，不伪造结果'}
+            <br />客户记录为演示数据；本界面不构成法律意见，上线前需 PIPL / GDPR 专项意见。
           </div>
         </main>
       </div>

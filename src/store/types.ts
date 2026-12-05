@@ -14,6 +14,7 @@ import type {
   Company, CompanyStatus, DevTask, Outreach, Settings, StatusLogEntry, TaskConfig, TaskProgress,
 } from '@/types'
 import type { GatewayHealth } from '@/services/adapters'
+import type { ImportedCompany } from '@/services/adapters'
 import type { EmailTemplate, TemplateDraft } from '@/domain/email-template'
 import type { FollowUpSequence, SequenceDraft } from '@/domain/follow-up'
 
@@ -85,6 +86,13 @@ export interface AppState {
   judgingCompanyId: string | null
   lastGatewayResult: LastGatewayResult | null
   undoStack: UndoEntry[]
+  /**
+   * 服务端已导入客户（只读摘要：域名 / 公司 / 国家 / 邮箱等级 / 是否有原文 / 是否已研判）。
+   * **刻意不并入 `companies`**：服务端出于 PII 最小化不返回邮箱与评分，而 `Company`
+   * 要求 sizeTier / features / scoreCard 齐全，硬映射就得编造字段，违反「缺数据不补零」。
+   */
+  serverCompanies: ImportedCompany[]
+  serverCompaniesStatus: 'idle' | 'loading' | 'ok' | 'offline'
 
   setActiveView(v: ViewKey): void
   setCrmView(v: 'table' | 'board'): void
@@ -119,6 +127,8 @@ export interface AppState {
   updateSettings(patch: Partial<Settings>): void
   addBlacklist(value: string): void
   probeGateway(): Promise<void>
+  /** 拉取服务端「已导入客户」只读摘要；离线时状态如实标 offline，不清空既有列表 */
+  loadServerCompanies(): Promise<void>
   /** 以服务端账本覆盖本地余额镜像（唯一权威） */
   syncPoints(): Promise<void>
   judgeWithGateway(companyId: string): Promise<void>

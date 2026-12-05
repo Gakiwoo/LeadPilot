@@ -127,6 +127,10 @@ export const CUSTOMS_AVAILABILITY: Record<string, 'high' | 'mid' | 'low'> = {
 /** PRD F6-2 禁词表与字数硬限：与服务端网关共用共享协议，防止两边口径漂移 */
 export const BANNED_WORDS: string[] = protocol.emailPolicy.bannedWords
 export const EMAIL_LENGTH_LIMIT: Record<'short' | 'medium' | 'long', number> = protocol.emailPolicy.wordLimits
+/** G4 熔断阈值：与服务端导出闸门读同一份共享协议，禁止在客户端再写一个字面量 */
+export const BOUNCE_CIRCUIT_THRESHOLD: number = protocol.batchPipeline.export.bounceCircuitThreshold
+/** 连续硬退信上限：服务端目前只按退信率熔断，这一条仅在客户端 G4 生效 */
+export const CONSECUTIVE_HARD_BOUNCE_LIMIT = 5
 
 export const EMAIL_PURPOSES = [
   { key: 'intro', zh: '建立联系' },

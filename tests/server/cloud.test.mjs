@@ -572,6 +572,66 @@ describe('HTTP 安全边界 · 鉴权 / CORS / 限流', () => {
     } finally { await s.close() }
   })
 
+  // P0-3（成熟度评估）：跨站写请求不能靠「读不到响应」侥幸——副作用在响应被拦之前就已发生。
+  it('跨站写请求被拒绝：Origin 非白名单 403，带体写请求要求 application/json', async () => {
+    const s = await start({
+      gateway: bareGateway(),
+      security: { token: '', loopback: true, cors: ['http://127.0.0.1:5180'], rateLimit: 300 },
+    })
+    const csv = (name, domain) => JSON.stringify({ csv: `company_name,domain\n${name},${domain}` })
+    try {
+      // 攻击者页面伪造的简单请求：text/plain 不触发预检，但 Origin 暴露了它
+      const evil = await fetch(`${s.base}/v1/import/companies`, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'content-type': 'text/plain' },
+        body: csv('Evil', 'evil.example'),
+      })
+      expect(evil.status).toBe(403)
+      expect((await evil.json()).code).toBe('E6011')
+
+      // Origin: null（沙箱 iframe / file://）同样不可信
+      const nullOrigin = await fetch(`${s.base}/v1/import/companies`, {
+        method: 'POST',
+        headers: { origin: 'null', 'content-type': 'application/json' },
+        body: csv('Null', 'null.example'),
+      })
+      expect(nullOrigin.status).toBe(403)
+
+      // 白名单页面但用错了 Content-Type：请求体类型不受支持
+      const wrongType = await fetch(`${s.base}/v1/import/companies`, {
+        method: 'POST',
+        headers: { origin: 'http://127.0.0.1:5180', 'content-type': 'text/plain' },
+        body: csv('Wrong', 'wrong.example'),
+      })
+      expect(wrongType.status).toBe(415)
+      expect((await wrongType.json()).code).toBe('E6012')
+
+      // 同源正常调用不受影响
+      const allowed = await fetch(`${s.base}/v1/import/companies`, {
+        method: 'POST',
+        headers: { origin: 'http://127.0.0.1:5180', 'content-type': 'application/json' },
+        body: csv('Acme', 'acme.example'),
+      })
+      expect(allowed.status).toBe(200)
+
+      // 无 Origin 的非浏览器来源（curl / 脚本 / 工具链）仍然放行
+      const noOrigin = await fetch(`${s.base}/v1/import/companies`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: csv('Beta', 'beta.example'),
+      })
+      expect(noOrigin.status).toBe(200)
+
+      // 只读方法不受 Origin 校验影响（跨站读依旧拿不到响应头，但不会 403）
+      const read = await fetch(`${s.base}/v1/gateway/health`, { headers: { origin: 'https://evil.example' } })
+      expect(read.status).toBe(200)
+
+      // 被拒绝的三次导入没有留下任何副作用
+      const list = await (await fetch(`${s.base}/v1/import/companies`)).json()
+      expect(list.companies.map((c) => c.domain).sort()).toEqual(['acme.example', 'beta.example'])
+    } finally { await s.close() }
+  })
+
   it('配置 token 后 /v1/* 必须 Bearer 鉴权，/health 仍可探活', async () => {
     const s = await start({
       gateway: bareGateway(),

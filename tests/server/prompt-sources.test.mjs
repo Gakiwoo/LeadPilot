@@ -5,8 +5,9 @@
  *  - ISO 日期不是手机号；但剔除日期不得放宽真实 PII 终检
  */
 import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import {
-  buildJudgeMessages, assertNoPiiInMessages, sanitizeSourceUrl, safeFetchedAt,
+  buildJudgeMessages, assertNoPiiInMessages, sanitizeSourceUrl, safeFetchedAt, validateEmailDraft,
 } from '../../server/core/protocol.mjs'
 import { createGateway } from '../../server/services/gateway.mjs'
 
@@ -221,5 +222,27 @@ describe('B6 · 编码 PII 终检兜底（改坏 decode 即红）', () => {
     expect(assertNoPiiInMessages([{ role: 'user', content: 'fetched_at=2026-11-06' }]).ok).toBe(true)
     expect(assertNoPiiInMessages([{ role: 'user', content: 'fetched_at=2026-11-06T10:30:00.000Z' }]).ok).toBe(true)
     expect(assertNoPiiInMessages([{ role: 'user', content: 'percentage 100% done' }]).ok).toBe(true)
+  })
+})
+
+// P0-2（成熟度评估）：服务端禁词判定必须与客户端一致。
+// 旧的 lower.includes(w) 是子串匹配，会让 free 误伤 freedom / carefree，
+// 同一封邮件前端放行、服务端拒绝。同一份夹具也被 tests/frontend/compliance.test.ts 消费。
+describe('P0-2 · 禁词跨端一致（与客户端同一份夹具）', () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('../fixtures/compliance-parity.json', import.meta.url), 'utf8'),
+  )
+
+  it('每一条夹具的服务端判定都与客户端约定一致', () => {
+    for (const c of fixture.cases) {
+      const r = validateEmailDraft({ subject: 'Hydraulic fittings supply', body: c.body })
+      const bannedErrors = r.errors.filter((e) => e.startsWith('命中禁词'))
+      if (c.expectBanned) {
+        expect(bannedErrors.length, `${c.id} 应命中禁词`).toBe(1)
+        for (const w of c.expectWords) expect(bannedErrors[0], `${c.id} 缺 ${w}`).toContain(w)
+      } else {
+        expect(bannedErrors, `${c.id} 不应命中禁词`).toEqual([])
+      }
+    }
   })
 })

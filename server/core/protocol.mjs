@@ -400,6 +400,21 @@ export function buildEmailMessages(facts) {
   ]
 }
 
+/**
+ * F6-2 禁词按「词」匹配，与客户端 validateEmail 同一规则：
+ * 旧的 `lower.includes(w)` 会让 `free` 误伤 `freedom` / `carefree`，导致同一封邮件
+ * 前端放行、服务端拒绝。符号型禁词（`!!`、`100%`）保持原义，不加边界。
+ * 两端一致性由 tests/fixtures/compliance-parity.json 双侧夹具锁定。
+ */
+const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function bannedWordPattern(word) {
+  const w = String(word)
+  const left = /^[A-Za-z0-9]/.test(w) ? '(?<![A-Za-z0-9])' : ''
+  const right = /[A-Za-z0-9]$/.test(w) ? '(?![A-Za-z0-9])' : ''
+  return new RegExp(left + escapeRegExp(w) + right, 'i')
+}
+
 /** F6-2 服务端硬约束校验：不通过就换顺位，绝不把未校验正文交给用户 */
 export function validateEmailDraft(raw, opts = {}) {
   const errors = []
@@ -413,8 +428,7 @@ export function validateEmailDraft(raw, opts = {}) {
   const wordCount = (body.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? []).length
     + (body.match(/[\u4e00-\u9fff]/g) ?? []).length
   if (wordCount > maxWords) errors.push(`正文 ${wordCount} 词，超过 ${maxWords} 词硬限`)
-  const lower = body.toLowerCase()
-  const bannedHits = protocol.emailPolicy.bannedWords.filter((w) => lower.includes(w.toLowerCase()))
+  const bannedHits = protocol.emailPolicy.bannedWords.filter((w) => bannedWordPattern(w).test(body))
   if (bannedHits.length) errors.push(`命中禁词：${bannedHits.join('、')}`)
   if (/\[[^\]]{1,40}\]|\{\{[^}]*\}\}/.test(body)) errors.push('存在未填充占位符')
   if (/reply\s+stop|unsubscribe|退订/i.test(body)) errors.push('模型不得输出退订尾巴（必须由代码注入）')

@@ -14,6 +14,7 @@
     "evidence:check": "node scripts/check-release-evidence.mjs",
     "evidence:export": "node scripts/export-evidence.mjs",
     "check:tracked": "node scripts/check-clean-checkout.mjs",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs",
     "build": "tsc -b && vite build --config config/vite.config.ts",
     "preview": "vite preview --config config/vite.config.ts",
