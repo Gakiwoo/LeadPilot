@@ -17,6 +17,7 @@ import { Database, Download, ShieldAlert, Sparkles, Upload } from 'lucide-react'
 import { Badge, Button, Card, SectionTitle } from '@/components/ui'
 import { useAppStore } from '@/store/useAppStore'
 import {
+  discoverCompanyContacts, selectCompanyContact,
   importCompanies, listImportedCompanies, runJudgeBatch, generateDraftsBatch, exportDrafts,
   getBatchHealth, fetchCompanySources, buildComplianceFooter, downloadMbox,
   buildImportedTemplateDraft,
@@ -111,6 +112,28 @@ export default function BatchPipelinePanel() {
     else if (r.summary?.failed) {
       showToast(`已抓取 ${r.summary.fetched} 家，失败 ${r.summary.failed} 家（标 missing_source，不编造原文）`, 'warn')
     } else showToast(`已抓取 ${r.summary?.fetched ?? 0} 家官网原文；抓取 ≠ 采集，数据源仍 0/6`, 'ok')
+  }
+
+  async function doDiscover(domain: string) {
+    setBusy(`contacts:${domain}`)
+    const r = await discoverCompanyContacts(domain)
+    setBusy(null)
+    refresh()
+    showToast(
+      r.ok ? `找到 ${r.candidates?.length ?? 0} 个公开邮箱，请查看来源并选用` : (r.reason ?? '联系人发现失败'),
+      r.ok ? 'ok' : 'warn',
+    )
+  }
+
+  async function doSelect(domain: string, email: string) {
+    setBusy(`contacts:${domain}`)
+    const r = await selectCompanyContact(domain, email)
+    setBusy(null)
+    refresh()
+    setGenerated(null)
+    setTemplatePairs([])
+    setConfirmedC({})
+    showToast(r.ok ? '已选用公开邮箱，按 C 级处理；可继续生成草稿' : (r.reason ?? '选用失败'), r.ok ? 'ok' : 'warn')
   }
 
   async function doJudge() {
@@ -242,6 +265,52 @@ export default function BatchPipelinePanel() {
               ))}
             </div>
           )}
+          <details className="rounded-lg border border-line p-2 text-[11px]">
+            <summary className="cursor-pointer font-semibold">发现官网公开邮箱（{serverCompanies.length} 家）</summary>
+            <p className="my-2 text-muted">
+              每家公司最多读取 3 个同站页面。邮箱未做投递验证；请核对来源后选用，会替换当前联系人并按 C 级处理。
+            </p>
+            <div className="max-h-72 space-y-3 overflow-auto">
+              {serverCompanies.map((c) => (
+                <div key={c.domain} className="border-t border-line pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {c.companyName || c.domain} · {c.domain}
+                    </span>
+                    <Button size="sm" disabled={busy !== null} onClick={() => void doDiscover(c.domain)}>
+                      {busy === `contacts:${c.domain}` ? '处理中…' : '查找公开邮箱'}
+                    </Button>
+                  </div>
+                  {c.contactDiscovery && (
+                    <p className="text-muted">
+                      {c.contactDiscovery.complete ? '已完成' : '部分结果'} · {c.discoveredContacts?.length ?? 0} 个邮箱
+                      · {c.contactDiscovery.at}
+                    </p>
+                  )}
+                  {c.contactDiscovery?.pages
+                    .filter((p) => !p.ok)
+                    .map((p) => (
+                      <p key={p.url} className="text-amber-700">
+                        {p.url}：{p.reason}
+                      </p>
+                    ))}
+                  {c.discoveredContacts?.map((contact) => (
+                    <div key={contact.email} className="mt-1 flex flex-wrap items-center gap-2">
+                      <span>
+                        {contact.email} · {contact.domainMatches ? '官网同域' : '外部邮箱，需核实'} · 未验证
+                      </span>
+                      <a className="text-brand underline" href={contact.sourceUrl} target="_blank" rel="noreferrer">
+                        查看来源
+                      </a>
+                      <Button size="sm" disabled={busy !== null} onClick={() => void doSelect(c.domain, contact.email)}>
+                        确认并选用
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </details>
           <Button size="sm" disabled={busy === 'judge'} onClick={doJudge}>
             {busy === 'judge' ? '研判中…' : '研判前 20 家'}
           </Button>

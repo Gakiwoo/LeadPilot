@@ -1601,8 +1601,8 @@ const validDraft = (over = {}) => ({
   grade: 'B', sender: BATCH_SENDER, footer: batchFooter(), ...over,
 })
 const csvSample = () => [
-  'company_name,domain,source_url,fetched_at,raw_text,country,product_hint,contact_email',
-  'Acme Trading,https://WWW.Acme.example:443/about,https://acme.example/about,2026-11-09,"We import hydraulic hose fittings from Asia, Benelux stock.",Germany,hydraulic fittings,buyer@acme.example',
+  'company_name,domain,source_url,fetched_at,raw_text,country,product_hint,contact_email,contact_grade',
+  'Acme Trading,https://WWW.Acme.example:443/about,https://acme.example/about,2026-11-09,"We import hydraulic hose fittings from Asia, Benelux stock.",Germany,hydraulic fittings,buyer@acme.example,B',
   'Beta GmbH,beta.example,,,,, buyer@beta.example',
 ].join('\n')
 
@@ -1678,7 +1678,7 @@ describe('v0.7.0 · 批量 SDR 管道（定位不变：自动获客）', () => {
     const store = createMemoryStore()
     const fake = { judge: async () => ({ ok: true, clientJudgement: { company_id: 'x' }, judgement: { company_id: 'x' }, billing: { charged: true } }) }
     const p = createBatchPipeline({ store, gateway: fake })
-    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
     const r = await p.runJudgeBatch({})
     expect(r.summary.succeeded).toBe(1)
     expect(r.allSucceeded).toBe(true)
@@ -1712,7 +1712,7 @@ describe('v0.7.0 · 批量 SDR 管道（定位不变：自动获客）', () => {
     expect(computeBounceRate([]).rate).toBeNull()
     const store = createMemoryStore()
     const p = createBatchPipeline({ store, gateway: null })
-    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
     const first = p.exportDrafts({ items: [validDraft()] })
     expect(first.ok).toBe(true)
     expect(first.exportedIsNotSent).toBe(true)
@@ -2217,7 +2217,7 @@ describe('B3-0 · 导出链 G2 与状态落盘行为级反例', () => {
   it('直接调 exportDrafts：黑名单拦截、退订终态客户仍禁止导出', () => {
     const store = createMemoryStore()
     const p = createBatchPipeline({ store, gateway: null })
-    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
     const blocked = p.exportDrafts({ items: [validDraft()], blacklist: ['buyer@acme.example'] })
     expect(blocked.ok).toBe(false)
     expect(JSON.stringify(blocked.blocked)).toContain('G2')
@@ -2230,7 +2230,7 @@ describe('B3-0 · 导出链 G2 与状态落盘行为级反例', () => {
   it('导出成功后 statusAfterExport 真实落盘为 drafted，且绝不等于 sent', () => {
     const store = createMemoryStore()
     const p = createBatchPipeline({ store, gateway: null })
-    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
     const r = p.exportDrafts({ items: [validDraft()] })
     expect(r.ok).toBe(true)
     const rec = store.companyGet('acme.example')
@@ -2369,7 +2369,7 @@ describe('B3-2 · 持久化与状态机 P2 收口', () => {
   it('状态机单向：replied→sent / new→bounced / new→replied 一律拒绝，合法链仍可回写', () => {
     const store = createMemoryStore()
     const p = createBatchPipeline({ store, gateway: null })
-    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+    p.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
 
     const earlyBounce = p.importOutcomes({ events: [{ domain: 'acme.example', event: 'bounced' }] })
     expect(earlyBounce.applied).toHaveLength(0)

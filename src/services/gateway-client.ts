@@ -544,12 +544,55 @@ export interface BatchImportResult {
   companies?: { domain: string; companyName: string; missingSource: boolean }[]
   partial?: boolean; note?: string
 }
+export interface DiscoveredContact {
+  email: string
+  method: string
+  sourceUrl: string
+  fetchedAt: string
+  sourceHash: string
+  domainMatches: boolean
+  verification: 'unverified'
+}
+export interface ContactDiscoveryResult {
+  ok: boolean
+  code?: string
+  reason?: string
+  domain?: string
+  candidates?: DiscoveredContact[]
+  pages?: { url: string; ok: boolean; reason?: string }[]
+  note?: string
+}
+export async function discoverCompanyContacts(domain: string): Promise<ContactDiscoveryResult> {
+  try {
+    return await jsonFetch<ContactDiscoveryResult>(
+      '/v1/contacts/discover',
+      { method: 'POST', body: JSON.stringify({ domain }) },
+      120000,
+    )
+  } catch {
+    return { ok: false, reason: '联系人发现未完成；请刷新查看已保存结果，或稍后重试' }
+  }
+}
+export async function selectCompanyContact(domain: string, email: string): Promise<ContactDiscoveryResult> {
+  try {
+    return await jsonFetch<ContactDiscoveryResult>(
+      '/v1/contacts/select',
+      { method: 'POST', body: JSON.stringify({ domain, email, confirmed: true }) },
+      15000,
+    )
+  } catch {
+    return { ok: false, reason: '选用失败，请检查服务连接' }
+  }
+}
+
 export interface ImportedCompany {
   domain: string; companyName: string; country: string; status: string
   missingSource: boolean; hasJudgement: boolean; piiFields: string[]
   hasSource?: boolean; sourceOrigin?: string | null; sourceUrl?: string | null
   contactGrade?: 'A' | 'B' | 'C' | 'D'; gradeSource?: 'imported' | 'default_conservative'
   hasContactEmail?: boolean; productHint?: string
+  discoveredContacts?: DiscoveredContact[]
+  contactDiscovery?: { at: string; complete: boolean; pages: { url: string; ok: boolean; reason?: string }[] } | null
 }
 
 /** B8 / P2-6：批量出信结果与导入 / 研判共用同一批 domain */
@@ -730,3 +773,39 @@ export function downloadMbox(filename: string, content: string): void {
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export interface SearchCandidate {
+  id: string; domain: string; url: string; suggestedName: string
+  status: 'pending' | 'accepted' | 'rejected'
+  searchEvidence: { query: string; url: string; title: string; snippet: string; discoveredAt: string }[]
+  verification: { ok: boolean; reason?: string; url?: string; text?: string; fetchedAt?: string; hash?: string; matchedKeywords?: string[] } | null
+}
+export interface SearchJob {
+  id: string; createdAt: string; updatedAt: string
+  config: { keywords: string[]; country: string; language: string; role: string; maxRequests: number; excludes: string[] }
+  queries: string[]; queryIndex: number; offset: number; requestsUsed: number; pagesCompleted: number
+  verificationAttempted: number; reviewedCount: number; contactDiscoveryAttempted: number; contactFound: number
+  filteredCount: number; duplicateCount: number; candidateCount: number; verifiedCount: number; acceptedCount: number; rejectedCount: number
+  status: 'paused' | 'running' | 'failed' | 'completed' | 'budget_exhausted'; error: string | null
+}
+export interface SearchResult {
+  ok: boolean; reason?: string; code?: string; job?: SearchJob; jobs?: SearchJob[]
+  candidates?: SearchCandidate[]; candidate?: SearchCandidate; page?: number; alreadyAccepted?: boolean
+}
+export interface SearchHealth { configured: boolean; provider: string; lastSuccessAt: string | null; dailyLimit: number; dailyAttempts: number }
+async function searchRequest(path: string, payload?: unknown, timeout = 20000): Promise<SearchResult> {
+  try { return await jsonFetch<SearchResult>(path, payload === undefined ? {} : { method: 'POST', body: JSON.stringify(payload) }, timeout) }
+  catch { return { ok: false, reason: '请求未完成；请刷新查看已保存进度，再决定是否重试' } }
+}
+export async function getSearchHealth(): Promise<SearchHealth | null> {
+  try {
+    const health = await jsonFetch<SearchHealth>('/v1/discovery/health')
+    return typeof health.configured === 'boolean' ? health : null
+  } catch { return null }
+}
+export const listSearchJobs = () => searchRequest('/v1/discovery/jobs')
+export const createSearchJob = (config: SearchJob['config']) => searchRequest('/v1/discovery/jobs', config)
+export const getSearchJob = (id: string, page = 1) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}?page=${page}`)
+export const controlSearchJob = (id: string, action: 'pause' | 'resume') => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/${action}`, {})
+export const verifySearchCandidate = (id: string, candidate: string) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/candidates/${encodeURIComponent(candidate)}/verify`, {}, 120000)
+export const reviewSearchCandidate = (id: string, candidate: string, input: { action: 'accept' | 'reject'; confirmed?: boolean; companyName?: string; country?: string; note?: string }) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/candidates/${encodeURIComponent(candidate)}/review`, input)

@@ -302,7 +302,15 @@ export function checkExportGates(items, ctx = {}) {
       if (terminalDomains.includes(String(item.domain ?? '').toLowerCase().trim())) {
         reasons.push('客户已处于退订/无效终态（G2，不可逆，禁止导出）')
       }
-      const grade = String(item.grade ?? '').toUpperCase()
+      const storedContact = ctx.contactByDomain?.get(itemDomain)
+      if (ctx.contactByDomain && storedContact && email !== String(storedContact.contactEmail ?? '').trim().toLowerCase()) {
+        reasons.push('收件人必须匹配服务端客户记录中已选用的邮箱')
+      }
+      const requestedGrade = String(item.grade ?? '').toUpperCase()
+      const storedGrade = String(storedContact?.contactGrade ?? 'D').toUpperCase()
+      const grade = ctx.contactByDomain && ['A', 'B', 'C', 'D'].includes(requestedGrade)
+        ? ['A', 'B', 'C', 'D'][Math.max(['A', 'B', 'C', 'D'].indexOf(storedGrade), ['A', 'B', 'C', 'D'].indexOf(requestedGrade))]
+        : requestedGrade
       if (grade === 'D') reasons.push('D 级联系人禁止发信（PRD 11.2）')
       if (grade === 'C' && item.confirmed !== true) reasons.push('C 级联系人需逐条人工确认（PRD 11.2）')
       if (!['A', 'B', 'C', 'D'].includes(grade)) reasons.push('grade 必须是 A/B/C/D')
@@ -511,11 +519,125 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
         hasJudgement: Boolean(c.judgement), piiFields: c.piiFields ?? [],
         contactGrade: c.contactGrade ?? 'C',
         gradeSource: c.gradeSource ?? 'default_conservative',
+        discoveredContacts: c.discoveredContacts ?? [],
+        contactDiscovery: c.contactDiscovery ?? null,
         hasContactEmail: Boolean(String(c.contactEmail ?? '').trim()),
         productHint: String(c.productHint ?? ''),
       })),
       note: '本接口只返回调用方导入的线索，不代表系统采集结果；sourceOrigin=user_directed_fetch 表示原文由用户指定 URL 抓取。',
     }
+  }
+
+  /** Explicit per-company, bounded static website discovery. No search-engine harvesting. */
+  async function discoverContacts(payload = {}) {
+    const domain = normalizeDomain(String(payload.domain ?? ''))
+    const rec = store.companyGet(domain)
+    if (!rec) return { ok: false, code: 'E4011', reason: '请先导入公司域名' }
+    if (CFG.outcomes.terminalStatuses.includes(rec.status))
+      return { ok: false, code: 'E4011', reason: '终态客户禁止联系人发现' }
+    const start = rec.sourceUrl || `https://${domain}/`
+    let siteHost
+    try {
+      siteHost = new URL(start).hostname.replace(/^www\./, '')
+    } catch {
+      return { ok: false, code: 'E4011', reason: '官网 URL 非法' }
+    }
+    if (siteHost !== domain.replace(/^www\./, ''))
+      return { ok: false, code: 'E4011', reason: '原文地址必须属于公司官网域名' }
+    const queue = [start]
+    const visited = new Set()
+    const candidates = new Map()
+    const pages = []
+    while (queue.length && visited.size < 3) {
+      const url = queue.shift()
+      if (visited.has(url)) continue
+      visited.add(url)
+      const result = await fetcher.fetchMany([url], { discoverContacts: true, siteHost })
+      const page = result.fetched?.[0]
+      if (!page) {
+        pages.push({ url, ok: false, reason: result.failed?.[0]?.reason ?? result.reason ?? '抓取失败' })
+        continue
+      }
+      pages.push({ url: page.finalUrl, ok: true })
+      for (const hit of page.publicContacts?.emails ?? []) {
+        if (!candidates.has(hit.email))
+          candidates.set(hit.email, {
+            email: hit.email,
+            method: hit.method,
+            sourceUrl: page.finalUrl,
+            fetchedAt: page.fetchedAt,
+            sourceHash: page.hash,
+            domainMatches: hit.email.split('@')[1] === siteHost,
+            verification: 'unverified',
+          })
+      }
+      for (const link of page.publicContacts?.links ?? []) {
+        try {
+          const u = new URL(link)
+          if (u.hostname.replace(/^www\./, '') === siteHost && !visited.has(u.href) && queue.length < 50)
+            queue.push(u.href)
+        } catch {
+          /* ignored malformed link */
+        }
+      }
+      // Preserve partial results after every page; never overwrite imported contacts.
+      const current = store.companyGet(domain)
+      store.companyUpsert(domain, {
+        ...current,
+        ...(current.missingSource || !current.rawText
+          ? {
+              rawText: page.text,
+              sourceUrl: page.finalUrl,
+              fetchedAt: page.fetchedAt,
+              sourceHash: page.hash,
+              sourceOrigin: 'user_directed_fetch',
+              missingSource: false,
+            }
+          : {}),
+        discoveredContacts: [...candidates.values()].slice(0, 50),
+        contactDiscovery: { at: iso(now()), pages, complete: false },
+      })
+    }
+    const current = store.companyGet(domain)
+    store.companyUpsert(domain, {
+      ...current,
+      discoveredContacts: pages.some((p) => p.ok)
+        ? [...candidates.values()].slice(0, 50)
+        : (current.discoveredContacts ?? []),
+      contactDiscovery: { at: iso(now()), pages, complete: true },
+    })
+    return {
+      ok: pages.some((p) => p.ok),
+      domain,
+      candidates: [...candidates.values()].slice(0, 50),
+      pages,
+      reason: pages.some((p) => p.ok) ? undefined : '官网页面抓取失败；请查看逐页错误',
+      note: '最多读取 3 个同站静态页面；公开邮箱未验证可投递性，需人工选用，不自动发送。',
+    }
+  }
+
+  function selectDiscoveredContact(payload = {}) {
+    const domain = normalizeDomain(String(payload.domain ?? ''))
+    const rec = store.companyGet(domain)
+    const candidate = rec?.discoveredContacts?.find((c) => c.email === payload.email)
+    if (
+      !candidate ||
+      payload.confirmed !== true ||
+      CFG.outcomes.terminalStatuses.includes(rec.status) ||
+      (rec.contactGrade === 'D' && rec.contactEmail?.toLowerCase() === candidate.email)
+    ) {
+      return { ok: false, code: 'E4011', reason: '必须选择已留存来源的公开邮箱并人工确认，且客户不能为终态' }
+    }
+    store.companyUpsert(domain, {
+      ...rec,
+      contactEmail: candidate.email,
+      contactName: '',
+      contactGrade: 'C',
+      gradeSource: 'default_conservative',
+      selectedContactSource: candidate,
+      piiFields: [...new Set([...(rec.piiFields ?? []), 'contact_email'])],
+    })
+    return { ok: true, domain, contactGrade: 'C', note: '已选用；可写草稿，导出仍需逐条确认。未做 MX / SMTP 验证。' }
   }
 
   const normalizeUrlKey = (u) => {
@@ -872,6 +994,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       if (domain) terminalDomains.push(domain)
     }
     const gates = checkExportGates(payload.items, {
+      contactByDomain: new Map(companies().map(c => [normalizeDomain(c.domain), c])),
       circuitOpen: ctx.circuitOpen, bounceRate: ctx.bounce.rate,
       exportedToday: ctx.exportedToday, dailyLimit: ctx.draftExportDailyLimit,
       blacklist: Array.isArray(payload.blacklist) ? payload.blacklist : [],
@@ -986,7 +1109,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
 
   return {
     version: BATCH_VERSION,
-    importCompanies, listCompanies, fetchSources, runJudgeBatch, generateDrafts,
+    importCompanies, listCompanies, fetchSources, discoverContacts, selectDiscoveredContact, runJudgeBatch, generateDrafts,
     exportDrafts, importOutcomes, importSuppressions, listSuppressions, state, health: state,
   }
 }

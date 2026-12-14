@@ -276,6 +276,55 @@ function decodeEntities(input) {
   })
 }
 
+/** Public static-page contacts; never sent to the model context. */
+export function extractPublicContacts(html, pageUrl) {
+  const clean = String(html).replace(/<!--[\s\S]*?-->|<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+  const emails = new Map()
+  const links = new Set()
+  const add = (value, method) => {
+    const email = value.toLowerCase().trim()
+    if (
+      email.length <= 254 &&
+      /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(email) &&
+      !/\.(png|jpg|jpeg|gif|svg|webp|css|js)$/i.test(email)
+    )
+      emails.set(email, { email, method })
+  }
+  for (const tag of clean.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const attr = tag[1].match(/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+    if (!attr) continue
+    const href = decodeEntities(attr[1] ?? attr[2] ?? attr[3] ?? '')
+    if (/^mailto:/i.test(href)) {
+      try {
+        decodeURIComponent(href.slice(7).split('?')[0])
+          .split(/[,;]/)
+          .forEach((e) => add(e, 'mailto'))
+      } catch {
+        /* malformed encoding */
+      }
+    } else {
+      try {
+        const url = new URL(href, pageUrl)
+        if (
+          /^https?:$/.test(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          /contact|about|impressum|kontakt|联系我们|关于我们/i.test(url.pathname + ' ' + htmlToText(tag[2]))
+        ) {
+          url.hash = ''
+          links.add(url.href)
+        }
+      } catch {
+        /* malformed link */
+      }
+    }
+  }
+  const text = htmlToText(clean)
+  for (const m of text.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi))
+    add(m[0], 'visible_text')
+  return { emails: [...emails.values()].slice(0, 50), links: [...links].slice(0, 50) }
+}
+
 /** 只保留可核验正文：去 script/style/注释，保留 title 与 meta description，压缩空白 */
 export function htmlToText(html) {
   const src = String(html ?? '')
@@ -572,7 +621,7 @@ export function createFetcher(opts = {}) {
     return value
   }
 
-  async function followAndFetch(startUrl) {
+  async function followAndFetch(startUrl, opts = {}) {
     let current = startUrl
     const chain = []
     for (let i = 0; i <= L.maxRedirects; i++) {
@@ -605,6 +654,7 @@ export function createFetcher(opts = {}) {
         try { next = new URL(location, current) } catch { return fail('E4012', '重定向目标无法解析', { redirects: chain }) }
         const parsed = parseTargetUrl(next.href)
         if (!parsed.ok) return { ...parsed, redirects: chain }
+        if (opts.siteHost && parsed.url.hostname.replace(/^www\./, '') !== opts.siteHost) return fail('E4012', '联系人发现禁止跨站重定向')
         const hostCheck = await assertPublicHost(parsed.url, { resolveHost })
         if (!hostCheck.ok) return { ...hostCheck, redirects: chain }
         // 重定向目标同样是「用户未显式指定」的跳转：robots 必须重新裁决（含 3xx / 401 / 403 阻断态）
@@ -625,10 +675,11 @@ export function createFetcher(opts = {}) {
     return fail('E4012', '重定向链异常')
   }
 
-  async function fetchOne(rawUrl) {
+  async function fetchOne(rawUrl, opts = {}) {
     const parsed = parseTargetUrl(rawUrl)
     if (!parsed.ok) return { ...parsed, url: typeof rawUrl === 'string' ? rawUrl : '' }
     const target = parsed.url
+    if (opts.siteHost && target.hostname.replace(/^www\./, '') !== opts.siteHost) return fail('E4012', '联系人发现仅允许指定公司站点')
     const hostCheck = await assertPublicHost(target, { resolveHost })
     if (!hostCheck.ok) {
       counters.ssrfBlocked++
@@ -645,7 +696,7 @@ export function createFetcher(opts = {}) {
       })
     }
 
-    const fetched = await followAndFetch(target)
+    const fetched = await followAndFetch(target, opts)
     if (!fetched.ok) {
       counters.failed++
       return { ...fetched, url: target.href }
@@ -691,6 +742,7 @@ export function createFetcher(opts = {}) {
       hash: createHash('sha256').update(buffer).digest('hex'),
       textChars: text.length,
       text,
+      ...(opts.discoverContacts ? { publicContacts: extractPublicContacts(rawText, finalUrl.href) } : {}),
       redirects,
       robots: { status: robots.status, matched: null, note: robots.note },
       piiRemoved: sanitizeContext([plain]).removed,
@@ -734,7 +786,7 @@ export function createFetcher(opts = {}) {
         }
         lastByHost.set(host, now())
       }
-      results.push(await fetchOne(key))
+      results.push(await fetchOne(key, opts))
     }
     const fetched = results.filter((r) => r.ok)
     const failed = results.filter((r) => !r.ok)

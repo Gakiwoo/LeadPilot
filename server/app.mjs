@@ -26,6 +26,9 @@ import { gatewayRoutes } from './routes/gateway.mjs'
 import { taskRoutes } from './routes/tasks.mjs'
 import { batchRoutes } from './routes/batch.mjs'
 import { sourceRoutes } from './routes/sources.mjs'
+import { createCompanySearch } from './services/company-search.mjs'
+import { createDiscovery } from './services/discovery.mjs'
+import { discoveryRoutes } from './routes/discovery.mjs'
 import { evalRoutes } from './routes/eval.mjs'
 
 export function createApp(opts = {}) {
@@ -44,13 +47,18 @@ export function createApp(opts = {}) {
   const fetcher = opts.fetcher ?? createFetcher()
   const batch = opts.batch ?? createBatchPipeline({ store, gateway, fetcher })
 
+  const discovery = opts.discovery ?? createDiscovery({
+    store, batch, fetcher, provider: opts.searchProvider ?? createCompanySearch(),
+    dailyLimit: Math.max(1, Math.min(1000, Math.trunc(Number(process.env.LEADPILOT_SEARCH_DAILY_LIMIT) || 100))),
+  })
+
   // 允许测试注入独立的安全上下文，不污染进程级默认值
   const sec = { ...DEFAULT_SECURITY, ...(opts.security ?? {}) }
   const security = createSecurity(sec)
   const respond = createResponder(security)
 
   const ctx = {
-    store, ledger, gateway, orchestrator, dataSources, fetcher, batch,
+    store, ledger, gateway, orchestrator, dataSources, fetcher, batch, discovery,
     security, respond, sec,
   }
 
@@ -60,6 +68,7 @@ export function createApp(opts = {}) {
     taskRoutes(ctx),
     batchRoutes(ctx),
     sourceRoutes(ctx),
+    discoveryRoutes(ctx),
     evalRoutes(ctx),
   ])
 
@@ -129,6 +138,8 @@ export function createApp(opts = {}) {
     }
   })
 
+  server.on('close', () => discovery.close())
+
   // HTTP 解析层的畸形请求行 / 请求头也不能让进程退出，返回 400 后关闭连接
   server.on('clientError', (_err, socket) => {
     if (socket.writable) {
@@ -139,7 +150,7 @@ export function createApp(opts = {}) {
   })
 
   return {
-    server, gateway, orchestrator, store, ledger, batch,
+    server, gateway, orchestrator, store, ledger, batch, discovery,
     rateLimiter: security.rateLimiter, security, router,
   }
 }

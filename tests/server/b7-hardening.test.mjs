@@ -77,7 +77,7 @@ const draft = (over = {}) => ({
   body: 'We noticed your company distributes industrial fittings across Benelux. We manufacture hydraulic hose fittings and can share our current catalogue and lead times. Would a short specification sheet be useful for your team this quarter?',
   grade: 'B', sender: SENDER, footer: FOOTER, ...over,
 })
-const seed = (p) => p.importCompanies({ rows: [{ company_name: 'B7 Co', domain: 'b7.example' }] })
+const seed = (p) => p.importCompanies({ rows: [{ company_name: 'B7 Co', domain: 'b7.example', contact_email: 'buyer@b7.example', contact_grade: 'B' }] })
 
 async function withApp(opts, run) {
   const app = createApp({ store: createMemoryStore(), ...opts })
@@ -177,7 +177,7 @@ describe('B7 / P2-1 · G2 抑制名单服务端持久化，导出不依赖调用
     await withApp({ security: { loopback: true } }, async (base) => {
       const imported = await fetch(`${base}/v1/import/companies`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ rows: [{ company_name: 'B7 Co', domain: 'b7.example' }] }),
+        body: JSON.stringify({ rows: [{ company_name: 'B7 Co', domain: 'b7.example', contact_email: 'buyer@b7.example', contact_grade: 'B' }] }),
       })
       expect(imported.status).toBe(200)
       const reg = await fetch(`${base}/v1/import/suppressions`, {

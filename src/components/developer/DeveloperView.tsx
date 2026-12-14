@@ -5,9 +5,10 @@ import { Badge } from '@/components/ui'
 import TaskConfigPanel from './TaskConfig'
 import ExecutionView from './ExecutionView'
 import CompanyList from './CompanyList'
+import CompanySearch from './CompanySearch'
 import ImportedCompanies from './ImportedCompanies'
 
-type Tab = 'config' | 'execution' | 'list'
+type Tab = 'config' | 'execution' | 'list' | 'search'
 
 export default function DeveloperView() {
   const [tab, setTab] = useState<Tab>('list')
@@ -23,6 +24,7 @@ export default function DeveloperView() {
   }, [activeTaskId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs: { key: Tab; label: string; icon: typeof ListFilter; extra?: string }[] = [
+    { key: 'search', label: '关键词找公司', icon: Plus },
     { key: 'list', label: '客户名单', icon: ListFilter },
     { key: 'config', label: '新建任务', icon: Plus },
     { key: 'execution', label: '执行进度', icon: Radio, extra: activeTask ? '运行中' : undefined },
@@ -40,6 +42,7 @@ export default function DeveloperView() {
         <span className="ml-auto flex items-center gap-1.5 text-[11px] text-muted"><SlidersHorizontal size={12} /> 采集 → 评分 → 写信 → 发信 → 归集</span>
       </div>
 
+      {tab === 'search' && <CompanySearch />}
       {tab === 'config' && <TaskConfigPanel />}
       {tab === 'execution' && (shownTask ? <ExecutionView task={shownTask} /> : null)}
       {tab === 'list' && (

@@ -1,0 +1,37 @@
+export function discoveryRoutes({ discovery, respond }) {
+  const { json, readBody } = respond
+  const send = (res, result) => json(res, result.ok === false ? 400 : 200, result)
+  return [
+    { method: 'GET', path: '/v1/discovery/health', handler: (_req, res) => json(res, 200, discovery.health()) },
+    {
+      method: 'GET',
+      path: '/v1/discovery/jobs',
+      handler: (_req, res) => json(res, 200, { ok: true, jobs: discovery.list() }),
+    },
+    {
+      method: 'POST',
+      path: '/v1/discovery/jobs',
+      handler: async (req, res) => send(res, discovery.create(await readBody(req))),
+    },
+    {
+      method: 'GET',
+      path: /^\/v1\/discovery\/jobs\/([^/]+)$/,
+      handler: (_req, res, url, params) => send(res, discovery.snapshot(params[1], url.searchParams.get('page'))),
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/discovery\/jobs\/([^/]+)\/(pause|resume)$/,
+      handler: (_req, res, _url, params) => send(res, discovery.control(params[1], params[2])),
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/discovery\/jobs\/([^/]+)\/candidates\/([^/]+)\/verify$/,
+      handler: async (_req, res, _url, params) => send(res, await discovery.verify(params[1], params[2])),
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/discovery\/jobs\/([^/]+)\/candidates\/([^/]+)\/review$/,
+      handler: async (req, res, _url, params) => send(res, discovery.review(params[1], params[2], await readBody(req))),
+    },
+  ]
+}

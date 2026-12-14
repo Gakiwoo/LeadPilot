@@ -97,6 +97,7 @@ const emptyLedgerState = () => ({ ledgerAccounts: {}, ledgerEntries: [], ledgerI
 
 export function createMemoryStore(opts = {}) {
   const now = opts.now ?? (() => Date.now())
+  const discoveries = new Map()
   const tasks = new Map()
   const cache = new Map()
   const ledgerState = emptyLedgerState()
@@ -106,6 +107,9 @@ export function createMemoryStore(opts = {}) {
   let outcomes = []
   let audit = []
   return {
+    discoveryUpsert(id, payload) { discoveries.set(id, clone(payload)) },
+    discoveryGet(id) { return clone(discoveries.get(id) ?? null) },
+    discoveryList() { return [...discoveries.values()].map(clone) },
     mode: 'memory',
     dbPath: null,
     ...makeLedgerTables(ledgerState, () => {}),
@@ -134,7 +138,7 @@ export function createMemoryStore(opts = {}) {
     suppressionGet(domain) { return clone(suppressions.get(domain) ?? null) },
     suppressionList() { return [...suppressions.values()].map(clone) },
     close() {
-      tasks.clear(); cache.clear(); audit = []; outcomes = []; companyRecords.clear(); suppressions.clear()
+      discoveries.clear(); tasks.clear(); cache.clear(); audit = []; outcomes = []; companyRecords.clear(); suppressions.clear()
       Object.assign(ledgerState, emptyLedgerState())
     },
   }
@@ -147,6 +151,9 @@ function createSqliteStore(opts) {
   const db = new SqliteDatabaseSync(abs)
   db.exec(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS discoveries (
+      id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS tasks (
       id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL
     );
@@ -181,6 +188,9 @@ function createSqliteStore(opts) {
     );
   `)
   const q = {
+    discoveryUpsert: db.prepare('INSERT INTO discoveries(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at'),
+    discoveryGet: db.prepare('SELECT payload FROM discoveries WHERE id = ?'),
+    discoveryList: db.prepare('SELECT payload FROM discoveries ORDER BY updated_at DESC'),
     taskUpsert: db.prepare('INSERT INTO tasks(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at'),
     taskGet: db.prepare('SELECT payload FROM tasks WHERE id = ?'),
     taskList: db.prepare('SELECT payload FROM tasks ORDER BY updated_at DESC'),
@@ -257,6 +267,9 @@ function createSqliteStore(opts) {
     },
   }
   return {
+    discoveryUpsert(id, payload) { q.discoveryUpsert.run(id, JSON.stringify(payload), now()) },
+    discoveryGet(id) { const row = q.discoveryGet.get(id); return row ? parse(row) : null },
+    discoveryList() { return q.discoveryList.all().map(parse).filter(Boolean) },
     mode: 'sqlite',
     dbPath: abs,
     ...ledgerTables,
@@ -292,12 +305,13 @@ function createSqliteStore(opts) {
 function createJsonStore(opts) {
   const { filePath, now } = opts
   const abs = resolve(filePath)
-  let state = { tasks: {}, cache: {}, audit: [], companies: {}, outcomes: [], suppressions: {}, ...emptyLedgerState() }
+  let state = { discoveries: {}, tasks: {}, cache: {}, audit: [], companies: {}, outcomes: [], suppressions: {}, ...emptyLedgerState() }
   if (existsSync(abs)) {
     try {
       const loaded = JSON.parse(readFileSync(abs, 'utf8'))
       const ledger = emptyLedgerState()
       state = {
+        discoveries: loaded.discoveries ?? {},
         tasks: loaded.tasks ?? {}, cache: loaded.cache ?? {}, audit: loaded.audit ?? [],
         companies: loaded.companies ?? {}, outcomes: loaded.outcomes ?? [],
         suppressions: loaded.suppressions ?? {},
@@ -318,6 +332,9 @@ function createJsonStore(opts) {
     renameSync(tmp, abs)
   }
   return {
+    discoveryUpsert(id, payload) { state.discoveries[id] = clone(payload); flush() },
+    discoveryGet(id) { return clone(state.discoveries[id] ?? null) },
+    discoveryList() { return Object.values(state.discoveries).map(clone) },
     mode: 'json',
     dbPath: abs,
     ...makeLedgerTables(state, flush),

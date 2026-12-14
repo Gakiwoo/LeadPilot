@@ -453,7 +453,7 @@ async function main() {
 
   const smokeDomain = `smoke-${Date.now()}.example`
   const imp = await post('/v1/import/companies', { rows: [
-    { company_name: 'Smoke Trading', domain: smokeDomain, source_url: `https://${smokeDomain}/about`, fetched_at: '2026-11-09', raw_text: 'We import hydraulic hose fittings from Asia.' },
+    { company_name: 'Smoke Trading', domain: smokeDomain, contact_email: `buyer@${smokeDomain}`, contact_grade: 'B', source_url: `https://${smokeDomain}/about`, fetched_at: '2026-11-09', raw_text: 'We import hydraulic hose fittings from Asia.' },
     { company_name: 'Bad row', domain: 'not-a-domain' },
   ] })
   check('批量导入：origin=user_imported，坏行逐条拒绝且不影响整批',
@@ -477,7 +477,7 @@ async function main() {
 
   // B8 / P2-6：批量出信与导入 / 研判共用同一批 domain；缺前置条件逐条失败，绝不伪造正文
   const batchGenerate = await post('/v1/batch/generate-drafts', { domains: [smokeDomain], batchSize: 1 })
-  check('B8 批量出信：缺邮箱 / 主营产品逐条 failed，body=null 且不发起 provider 调用',
+  check('B8 批量出信：缺主营产品逐条 failed，body=null 且不发起 provider 调用',
     batchGenerate.status === 200 && batchGenerate.body?.summary?.failed === 1
     && batchGenerate.body?.items?.[0]?.body === null
     && batchGenerate.body?.items?.[0]?.draftSource === null

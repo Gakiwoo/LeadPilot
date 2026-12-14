@@ -579,7 +579,7 @@ function walkTs(dir, out = []) {
 
   const store = createMemoryStore()
   const pipeline = createBatchPipeline({ store, gateway: null })
-  const imported = pipeline.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example' }] })
+  const imported = pipeline.importCompanies({ rows: [{ company_name: 'Acme', domain: 'acme.example', contact_email: 'buyer@acme.example', contact_grade: 'B' }] })
   check('导入 ≠ 采集：响应带 origin 与明确说明，客户库不宣称系统抓取',
     imported.ok && imported.origin === 'user_imported' && /导入 ≠ 采集/.test(imported.note))
 
@@ -658,7 +658,7 @@ function walkTs(dir, out = []) {
   // B3-0（假设 #4）：G2 黑名单 / 退订必须在服务端导出链也生效，不能只靠前端自觉
   const g2Store = createMemoryStore()
   const g2Pipeline = createBatchPipeline({ store: g2Store, gateway: null })
-  g2Pipeline.importCompanies({ rows: [{ company_name: 'G2', domain: 'g2.example' }] })
+  g2Pipeline.importCompanies({ rows: [{ company_name: 'G2', domain: 'g2.example', contact_email: 'buyer@g2.example', contact_grade: 'B' }] })
   const g2Draft = draft({ domain: 'g2.example', to: 'buyer@g2.example' })
   const listBlocked = g2Pipeline.exportDrafts({ items: [g2Draft], blacklist: ['buyer@g2.example'] })
   g2Pipeline.importOutcomes({ events: [{ domain: 'g2.example', event: 'unsubscribed', confirmed: true }] })
@@ -671,7 +671,7 @@ function walkTs(dir, out = []) {
   // B7 / P2-1：G2 抑制名单必须由服务端持久化，导出不再依赖调用方传参
   const b7Store = createMemoryStore()
   const b7 = createBatchPipeline({ store: b7Store, gateway: null })
-  b7.importCompanies({ rows: [{ company_name: 'B7', domain: 'b7.example' }] })
+  b7.importCompanies({ rows: [{ company_name: 'B7', domain: 'b7.example', contact_email: 'buyer@b7.example', contact_grade: 'B' }] })
   const b7Draft = draft({ domain: 'b7.example', to: 'buyer@b7.example' })
   const b7Before = b7.exportDrafts({ items: [b7Draft] })
   b7.importSuppressions({ entries: [{ domain: 'b7.example', reason: 'unsubscribed' }] })
