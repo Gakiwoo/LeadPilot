@@ -28,6 +28,10 @@ import { batchRoutes } from './routes/batch.mjs'
 import { sourceRoutes } from './routes/sources.mjs'
 import { createCompanySearch } from './services/company-search.mjs'
 import { createDiscovery } from './services/discovery.mjs'
+import { createTeam } from './http/team.mjs'
+import { createEmailVerifier } from './services/email-verifier.mjs'
+import { createWorkbench } from './services/workbench.mjs'
+import { workbenchRoutes } from './routes/workbench.mjs'
 import { discoveryRoutes } from './routes/discovery.mjs'
 import { evalRoutes } from './routes/eval.mjs'
 
@@ -52,23 +56,28 @@ export function createApp(opts = {}) {
     dailyLimit: Math.max(1, Math.min(1000, Math.trunc(Number(process.env.LEADPILOT_SEARCH_DAILY_LIMIT) || 100))),
   })
 
+  const workbench = opts.workbench ?? createWorkbench({ store, batch, emailVerifier: opts.emailVerifier ?? createEmailVerifier() })
+
   // 允许测试注入独立的安全上下文，不污染进程级默认值
   const sec = { ...DEFAULT_SECURITY, ...(opts.security ?? {}) }
   const security = createSecurity(sec)
   const respond = createResponder(security)
+  const team = createTeam({ env: opts.teamEnv ?? process.env, security, store })
 
   const ctx = {
-    store, ledger, gateway, orchestrator, dataSources, fetcher, batch, discovery,
-    security, respond, sec,
+    store, ledger, gateway, orchestrator, dataSources, fetcher, batch, discovery, workbench,
+    security, respond, sec, team,
   }
 
   const router = createRouter([
+    [{ method: 'GET', path: '/v1/team', handler: (req, res) => respond.json(res, 200, team.info(req.principal)) }],
     systemRoutes(ctx),
     gatewayRoutes(ctx),
     taskRoutes(ctx),
     batchRoutes(ctx),
     sourceRoutes(ctx),
     discoveryRoutes(ctx),
+    workbenchRoutes(ctx),
     evalRoutes(ctx),
   ])
 
@@ -103,7 +112,8 @@ export function createApp(opts = {}) {
       }
 
       // /health 供探活与前端启动探测，其余 /v1/* 全部要求鉴权（配置了 token 或对外监听时）
-      if (!(method === 'GET' && path === '/health') && !security.authOk(req)) {
+      req.principal = team.identify(req)
+      if (!(method === 'GET' && path === '/health') && !req.principal) {
         const proxied = !sec.token && security.looksProxied(req)
         return fail(res, 401, 'E6009', '访问令牌缺失或无效',
           proxied
@@ -113,6 +123,9 @@ export function createApp(opts = {}) {
             ? '经反向代理 / Nginx 暴露时，必须设置 LEADPILOT_API_TOKEN 并由客户端携带该令牌'
             : '在请求头加 Authorization: Bearer <LEADPILOT_API_TOKEN>')
       }
+
+      if (path !== '/health' && !team.allows(req.principal, method, path)) return fail(res, 403, 'E6013', '权限不足', '当前角色不允许此操作', '请联系管理员')
+      if (path !== '/health' && method === 'POST') team.audit(req.principal, method, path)
 
       // 带体的写请求必须是 application/json：跨站「简单请求」发不出这个类型。
       const bodyType = security.contentTypeGuard(req)
@@ -138,7 +151,7 @@ export function createApp(opts = {}) {
     }
   })
 
-  server.on('close', () => discovery.close())
+  server.on('close', () => { discovery.close(); workbench.close() })
 
   // HTTP 解析层的畸形请求行 / 请求头也不能让进程退出，返回 400 后关闭连接
   server.on('clientError', (_err, socket) => {
@@ -150,7 +163,7 @@ export function createApp(opts = {}) {
   })
 
   return {
-    server, gateway, orchestrator, store, ledger, batch, discovery,
+    server, gateway, orchestrator, store, ledger, batch, discovery, workbench,
     rateLimiter: security.rateLimiter, security, router,
   }
 }

@@ -2,6 +2,18 @@ export function discoveryRoutes({ discovery, respond }) {
   const { json, readBody } = respond
   const send = (res, result) => json(res, result.ok === false ? 400 : 200, result)
   return [
+    { method: 'GET', path: '/v1/discovery/profiles', handler: (_req, res) => send(res, discovery.profiles()) },
+    {
+      method: 'POST',
+      path: '/v1/discovery/profiles',
+      handler: async (req, res) => send(res, discovery.saveProfile(await readBody(req))),
+    },
+    {
+      method: 'POST',
+      path: /^\/v1\/discovery\/profiles\/([^/]+)\/archive$/,
+      handler: async (req, res, _url, params) =>
+        send(res, discovery.archiveProfile(params[1], (await readBody(req)).expectedVersion)),
+    },
     { method: 'GET', path: '/v1/discovery/health', handler: (_req, res) => json(res, 200, discovery.health()) },
     {
       method: 'GET',

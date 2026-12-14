@@ -12,6 +12,8 @@
  *    **导出 ≠ 发送**，状态不自动置 sent，禁止批量直接发送。
  *  - 本模块不生成标注、不伪造 provider 调用、不解除任何 Go / No-Go 判据。
  */
+import { emailBlocked } from '../core/email-policy.mjs'
+import { randomUUID } from 'node:crypto'
 import { protocol, validateEmailDraft, sanitizeContext } from '../core/protocol.mjs'
 import { extractFacts } from '../core/t0.mjs'
 import { createFetcher, FETCH_VERSION } from './fetch.mjs'
@@ -286,6 +288,7 @@ export function checkExportGates(items, ctx = {}) {
       if (!EMAIL_RE.test(to)) reasons.push('收件人邮箱非法')
       const email = to.toLowerCase()
       const emailDomain = email.split('@')[1] ?? ''
+      if (ctx.invalidEmails?.has(email)) reasons.push('邮箱已有明确无效的验证结果，禁止导出')
       if (blacklist.some((b) => (b.startsWith('@') ? emailDomain === b.slice(1) : email === b))) {
         reasons.push('收件人命中黑名单/退订（G2，全局禁止发送）')
       }
@@ -622,6 +625,8 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
     const candidate = rec?.discoveredContacts?.find((c) => c.email === payload.email)
     if (
       !candidate ||
+      emailBlocked(store, candidate.email) ||
+      (rec.bouncedEmails ?? []).includes(candidate.email.toLowerCase()) ||
       payload.confirmed !== true ||
       CFG.outcomes.terminalStatuses.includes(rec.status) ||
       (rec.contactGrade === 'D' && rec.contactEmail?.toLowerCase() === candidate.email)
@@ -630,6 +635,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
     }
     store.companyUpsert(domain, {
       ...rec,
+      crmRevision: (rec.crmRevision ?? 0) + 1,
       contactEmail: candidate.email,
       contactName: '',
       contactGrade: 'C',
@@ -797,7 +803,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       reason = String(judged.reason ?? judged.errorCodes?.join(',') ?? '')
 
       if (judged.ok) {
-        store.companyUpsert(rec.domain, { ...rec, judgement: judged.clientJudgement ?? judged.judgement })
+        store.companyUpsert(rec.domain, { ...store.companyGet(rec.domain), judgement: judged.clientJudgement ?? judged.judgement, judgementAt: iso(now()) })
       }
       items.push({
         domain: rec.domain, bucket,
@@ -849,7 +855,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       }
       selected = payload.domains.map(normalizeDomain).map((d) => all.find((c) => c.domain === d)).filter(Boolean)
     } else {
-      selected = all.slice(0, size)
+      selected = all.filter(c => !c.generationAttemptedAt).slice(0, size)
     }
     if (!selected.length) {
       return { ok: false, code: 'E4014', reason: '客户库为空或指定域名不存在；先调用 POST /v1/import/companies 导入线索' }
@@ -859,6 +865,12 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
     const items = []
     for (const rec of selected) {
       const domain = normalizeDomain(rec.domain)
+      store.companyUpsert(domain, { ...store.companyGet(domain), generationAttemptedAt: iso(now()) })
+      const existingDraft = store.workbenchList().find(d => d.kind === 'draft' && d.generationRef === `${id}:${domain}:email`)
+      if (existingDraft) {
+        items.push({ domain, companyName: rec.companyName, to: existingDraft.to, grade: rec.contactGrade ?? 'C', gradeSource: rec.gradeSource, productHint: rec.productHint, anchor: existingDraft.anchor, bucket: 'succeeded', draftId: existingDraft.id, draftSource: existingDraft.draftSource, subject: existingDraft.subject, body: existingDraft.body, codes: [], reason: '', note: '恢复已保存草稿，未重复调用模型' })
+        continue
+      }
       const to = String(rec.contactEmail ?? '').trim()
       const productHint = String(rec.productHint ?? '').trim()
       const hasSource = !rec.missingSource && rec.sourceUrl && rec.fetchedAt && String(rec.rawText ?? '').trim()
@@ -872,6 +884,8 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       }
 
       const blockers = []
+      if (emailBlocked(store, to)) blockers.push('邮箱已有明确无效的 DNS 验证结果')
+      if (grade === 'D') blockers.push('D 级联系人禁止进入写信队列')
       if (!to) blockers.push('缺 contact_email：无法生成收件地址')
       if (!hasSource || !anchor) blockers.push('缺可核验原文三件套（source_url / fetched_at / raw_text）：missing_source，禁止无依据出信')
       if (!productHint && !String(payload.product ?? '').trim()) blockers.push('缺 product_hint：无法确定主营产品')
@@ -904,7 +918,18 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       }
 
       if (r.ok && String(r.subject ?? '').trim() && String(r.body ?? '').trim()) {
-        items.push({
+        const draftId = randomUUID()
+        const createdAt = iso(now())
+        store.workbenchUpsert(`draft:${draftId}`, {
+          kind: 'draft', id: draftId, domain, to, grade, anchor,
+          sourceSnapshot: { url: rec.sourceUrl, fetchedAt: rec.fetchedAt, hash: rec.sourceHash ?? null },
+          subject: String(r.subject), body: String(r.body), draftSource: 'provider',
+          generationRef: `${id}:${domain}:email`, version: 1, createdAt, updatedAt: createdAt,
+          validationErrors: validateEmailDraft({ subject: r.subject, body: r.body }).errors,
+          versions: [{ version: 1, subject: String(r.subject), body: String(r.body), at: createdAt, reason: '模型生成' }], exports: [],
+        })
+        store.companyUpsert(domain, { ...store.companyGet(domain), latestDraftId: draftId })
+        items.push({ draftId,
           ...base, bucket: 'succeeded', draftSource: 'provider',
           subject: String(r.subject), body: String(r.body), anchorUsed: r.anchorUsed ?? null,
           codes: [], reason: '', billing: r.billing ?? null,
@@ -994,6 +1019,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       if (domain) terminalDomains.push(domain)
     }
     const gates = checkExportGates(payload.items, {
+      invalidEmails: new Set(items.map(item => String(item?.to ?? '').trim().toLowerCase()).filter(email => emailBlocked(store, email))),
       contactByDomain: new Map(companies().map(c => [normalizeDomain(c.domain), c])),
       circuitOpen: ctx.circuitOpen, bounceRate: ctx.bounce.rate,
       exportedToday: ctx.exportedToday, dailyLimit: ctx.draftExportDailyLimit,
@@ -1020,9 +1046,9 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       const rec = domain ? store.companyGet(domain) : null
       if (!rec || CFG.outcomes.terminalStatuses.includes(rec.status)) continue
       store.companyUpsert(domain, {
-        ...rec, status: CFG.export.statusAfterExport,
+        ...rec, status: ['new', 'drafted'].includes(rec.status) ? CFG.export.statusAfterExport : rec.status,
         statusLog: [...(rec.statusLog ?? []), {
-          from: rec.status, to: CFG.export.statusAfterExport, at: iso(at), automated: true,
+          from: rec.status, to: ['new', 'drafted'].includes(rec.status) ? CFG.export.statusAfterExport : rec.status, at: iso(at), automated: true,
           note: '草稿已导出（exported-not-sent），状态按契约落盘 drafted，绝不等于已发送',
         }],
       })
@@ -1092,7 +1118,9 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
         })
       }
       store.companyUpsert(domain, {
-        ...rec, status: event,
+        ...rec, status: event, crmRevision: (rec.crmRevision ?? 0) + 1,
+        ...(event === 'bounced' ? { contactGrade: 'D', lastBouncedEmail: rec.contactEmail, bouncedEmails: [...new Set([...(rec.bouncedEmails ?? []), String(rec.contactEmail ?? '').toLowerCase()])].filter(Boolean) } : {}),
+        lastContactAt: ['sent', 'replied'].includes(event) ? iso(at) : rec.lastContactAt,
         statusLog: [...(rec.statusLog ?? []), {
           from: rec.status, to: event, at: iso(at), automated: true,
           note: `发送结果回写 · ${event}（自动流转白名单）`,

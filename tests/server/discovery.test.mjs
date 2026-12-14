@@ -352,6 +352,38 @@ describe('keyword company discovery', () => {
     expect(d.snapshot(id).candidates[0].status).toBe('rejected')
     expect(d.snapshot(id, 2).candidates).toEqual([])
   })
+  it('saves versioned profiles without a search key and rejects stale updates', () => {
+    const { discovery: d } = setup({ provider: { health: () => ({ configured: false }) } })
+    const first = d.saveProfile({ name: 'German distributors', config })
+    expect(first.ok).toBe(true)
+    expect(d.profiles().profiles).toHaveLength(1)
+    expect(d.saveProfile({ id: first.profile.id, expectedVersion: 0, name: 'stale', config }).ok).toBe(false)
+    expect(d.saveProfile({ id: first.profile.id, expectedVersion: 1, name: 'updated', config }).profile.version).toBe(2)
+    expect(d.saveProfile({ name: '', config }).ok).toBe(false)
+  })
+  it('freezes profile search settings, rejects stale references and preserves tasks after archive', () => {
+    const { discovery: d } = setup()
+    const saved = d.saveProfile({ name: 'Germany', config }).profile
+    const task = d.create({ profileId: saved.id, profileVersion: saved.version, ...config, country: 'US' })
+    expect(task.job.config.country).toBe('DE')
+    expect(task.job.profileSnapshot).toMatchObject({ name: 'Germany', version: 1 })
+    d.saveProfile({ id: saved.id, expectedVersion: 1, name: 'Changed', config: { ...config, country: 'US' } })
+    expect(d.create({ profileId: saved.id, profileVersion: 1 }).ok).toBe(false)
+    expect(d.snapshot(task.job.id).job.config.country).toBe('DE')
+    expect(d.archiveProfile(saved.id, 2).ok).toBe(true)
+    expect(d.profiles().profiles).toHaveLength(0)
+    expect(d.snapshot(task.job.id).ok).toBe(true)
+  })
+  it('exposes existing customer status across search tasks and retains rejection notes', async () => {
+    const { discovery: d, batch, id, tick } = setup()
+    batch.importCompanies({ rows: [{ company_name: 'Existing', domain: 'acme.example' }] })
+    d.control(id, 'resume')
+    await tick()
+    const c = d.snapshot(id).candidates[0]
+    expect(c.existingCustomer).toMatchObject({ companyName: 'Existing', status: 'new' })
+    d.review(id, c.id, { action: 'reject', note: 'Already in CRM' })
+    expect(d.snapshot(id).candidates[0].rejectionNote).toBe('Already in CRM')
+  })
   it('registers candidate and control routes under the authenticated application router', () => {
     const { discovery } = setup()
     const router = createRouter([discoveryRoutes({ discovery, respond: {} })])

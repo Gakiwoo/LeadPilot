@@ -22,10 +22,11 @@
     "test:watch": "vitest --config config/vite.config.ts",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint . --config config/eslint.config.js",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.{ts,mjs}\" \"*.{js,ts,json,md}\""
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"server/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.{ts,mjs}\" \"*.{js,ts,json,md}\"",
+    "storage:backup": "node scripts/storage-backup.mjs"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.16.0"
   },
   "dependencies": {
     "lucide-react": "^0.454.0",

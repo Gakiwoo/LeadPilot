@@ -14,7 +14,9 @@ const TOKEN = ENV.VITE_LEADPILOT_TOKEN ?? ''
 export const gatewayBaseUrl = BASE
 
 function authHeaders(): Record<string, string> {
-  return TOKEN ? { authorization: `Bearer ${TOKEN}` } : {}
+  let token = TOKEN
+  try { token = sessionStorage.getItem('leadpilot-team-token') || TOKEN } catch { /* no browser session */ }
+  return token ? { authorization: `Bearer ${token}` } : {}
 }
 
 export interface GatewayHealth {
@@ -202,8 +204,8 @@ async function jsonFetch<T>(path: string, init?: RequestInit, timeoutMs = 4000):
     if (parsed === null || typeof parsed !== 'object') {
       throw new Error(`云端响应结构非法（HTTP ${res.status}，期望 JSON 对象，实际 ${parsed === null ? 'null' : typeof parsed}）：${path}`)
     }
-    const body = parsed as T & { ok?: boolean }
-    if (!res.ok) return { ...body, ok: false } as T
+    const body = parsed as T & { ok?: boolean; reason?: string; message?: string; why?: string }
+    if (!res.ok) return { ...body, ok: false, reason: body.reason ?? body.message ?? body.why ?? `请求失败（HTTP ${res.status}）` } as T
     return body as T
   } finally {
     clearTimeout(timer)
@@ -775,6 +777,7 @@ export function downloadMbox(filename: string, content: string): void {
 }
 
 export interface SearchCandidate {
+  rejectionNote?: string; existingCustomer?: { status: string; companyName: string } | null
   id: string; domain: string; url: string; suggestedName: string
   status: 'pending' | 'accepted' | 'rejected'
   searchEvidence: { query: string; url: string; title: string; snippet: string; discoveredAt: string }[]
@@ -804,8 +807,89 @@ export async function getSearchHealth(): Promise<SearchHealth | null> {
   } catch { return null }
 }
 export const listSearchJobs = () => searchRequest('/v1/discovery/jobs')
-export const createSearchJob = (config: SearchJob['config']) => searchRequest('/v1/discovery/jobs', config)
+export const createSearchJob = (config: SearchJob['config'] & { profileId?: string; profileVersion?: number }) => searchRequest('/v1/discovery/jobs', config)
 export const getSearchJob = (id: string, page = 1) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}?page=${page}`)
 export const controlSearchJob = (id: string, action: 'pause' | 'resume') => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/${action}`, {})
 export const verifySearchCandidate = (id: string, candidate: string) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/candidates/${encodeURIComponent(candidate)}/verify`, {}, 120000)
 export const reviewSearchCandidate = (id: string, candidate: string, input: { action: 'accept' | 'reject'; confirmed?: boolean; companyName?: string; country?: string; note?: string }) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/candidates/${encodeURIComponent(candidate)}/review`, input)
+
+export type RealJobType = 'judge' | 'generate' | 'fetch' | 'contacts'
+export interface RealCustomer {
+  ownerId?: string; owner?: string
+  domain: string; companyName: string; country: string; status: string; contactEmail: string; contactGrade: 'A' | 'B' | 'C' | 'D'
+  hasSource: boolean; hasJudgement: boolean; note: string; nextFollowAt: string; lastContactAt: string | null; productHint: string
+  nextAction: string; score: number | null; coveredDimensions: number; crmRevision: number; latestDraftId: string | null
+}
+export interface SavedDraft {
+  id: string; domain: string; to: string; grade: 'A' | 'B' | 'C' | 'D'; subject: string; body: string; version: number
+  createdAt: string; updatedAt: string; draftSource: DraftSource; validationErrors: string[]
+  sourceSnapshot?: { url: string; fetchedAt: string; hash: string | null }
+  versions: { version: number; subject: string; body: string; at: string; reason: string }[]; exports: { at: string; version: number }[]
+}
+export type SavedDraftSummary = Pick<SavedDraft, 'id' | 'domain' | 'to' | 'subject' | 'version' | 'updatedAt' | 'draftSource'>
+export interface RealCustomerDetail extends RealCustomer {
+  assignmentLog?: { from: string; to: string; actor: string; at: string }[]
+  emailVerification?: { email: string; status: string; reason: string; checkedAt: string; deliverable: null; smtpVerified: boolean }
+  sourceUrl?: string; fetchedAt?: string; rawText?: string; missingSource?: boolean
+  discoveredContacts?: DiscoveredContact[]; contactDiscovery?: ImportedCompany['contactDiscovery']
+  discovery?: { reviewNote: string; searchEvidence: { url: string; query: string; snippet: string }[] }
+  statusLog?: { from: string; to: string; at: string; automated: boolean; note: string }[]
+  scoreCard: { version: string; composite: number | null; compositeLabel: string; coveredDimensions: number; explanation: string; modelAvailable: boolean
+    dimensions: { key: string; label: string; score: number | null; explanation: string; evidence: { quote: string; sourceUrl: string; fetchedAt: string }[] }[]
+    customerType: { value?: string; source: string; evidence: { quote: string; sourceUrl: string; fetchedAt: string }[] }
+  }; drafts: SavedDraft[]
+}
+export interface RealJob {
+  id: string; type: RealJobType; status: 'paused' | 'running' | 'completed'; createdAt: string; note?: string
+  items: { domain: string; status: 'pending' | 'running' | 'succeeded' | 'degraded' | 'failed'; reason: string; attempts: number; draftId?: string }[]
+  summary: Record<'pending' | 'running' | 'succeeded' | 'degraded' | 'failed', number>
+}
+export interface RealMetrics { total: number; sent: number; replied: number; bounced: number; interested: number; won: number; due: number; hasOutcomes: boolean; note: string }
+export interface WorkbenchResult {
+  ok: boolean; reason?: string; companies?: RealCustomer[]; total?: number; page?: number; company?: RealCustomerDetail
+  jobs?: RealJob[]; job?: RealJob; drafts?: SavedDraftSummary[]; draft?: SavedDraft
+  metrics?: RealMetrics; code?: string; duplicate?: boolean
+}
+async function workbenchRequest(path: string, input?: unknown): Promise<WorkbenchResult> {
+  try {
+    return await jsonFetch<WorkbenchResult>(`/v1/workbench${path}`, input === undefined ? {} : { method: 'POST', body: JSON.stringify(input) }, 20000)
+  } catch { return { ok: false, reason: '服务请求未完成，请刷新查看已保存结果' } }
+}
+export const listRealCustomers = (query = '', status = '', page = 1) => workbenchRequest(`/companies?query=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&page=${page}`)
+export const getRealCustomer = (domain: string) => workbenchRequest(`/companies/${encodeURIComponent(domain)}`)
+export const updateRealCustomer = (domain: string, input: { expectedRevision: number; owner?: string; companyName?: string; country?: string; productHint?: string; contactEmail?: string; note?: string; nextFollowAt?: string }) => workbenchRequest(`/companies/${encodeURIComponent(domain)}`, input)
+export const recordRealOutcome = (domain: string, input: { eventId: string; event: string; note: string; confirmed: boolean }) => workbenchRequest(`/companies/${encodeURIComponent(domain)}/outcomes`, input)
+export const listRealJobs = () => workbenchRequest('/jobs')
+export const createRealJob = (type: RealJobType, domains: string[]) => workbenchRequest('/jobs', { type, domains })
+export const controlRealJob = (id: string, action: 'pause' | 'resume' | 'retry-failed') => workbenchRequest(`/jobs/${encodeURIComponent(id)}/${action}`, {})
+export const listSavedDrafts = () => workbenchRequest('/drafts')
+export const saveRealDraft = (id: string, input: { subject: string; body: string; expectedVersion: number }) => workbenchRequest(`/drafts/${encodeURIComponent(id)}`, input)
+export async function getRealMetrics(): Promise<RealMetrics | null> {
+  try { const r = await jsonFetch<RealMetrics & { ok: boolean }>('/v1/workbench/metrics'); return r.ok ? r : null } catch { return null }
+}
+export async function exportSavedDrafts(input: { items: { id: string; version: number; confirmed: boolean }[]; sender: DraftSender; footer: string }): Promise<ExportDraftsResult> {
+  try { return await jsonFetch<ExportDraftsResult>('/v1/workbench/drafts/export', { method: 'POST', body: JSON.stringify(input) }, 20000) }
+  catch { return { ok: false, reason: '导出请求未完成；请核对草稿导出记录后重试' } }
+}
+
+export interface TargetProfile { id: string; name: string; version: number; config: SearchJob['config']; updatedAt: string }
+export interface ProfileResult { ok: boolean; reason?: string; profile?: TargetProfile; profiles?: TargetProfile[] }
+export async function getTargetProfiles(): Promise<ProfileResult> {
+  try { return await jsonFetch<ProfileResult>('/v1/discovery/profiles') } catch { return { ok: false, reason: '画像读取失败' } }
+}
+export async function saveTargetProfile(input: { id?: string; expectedVersion?: number; name: string; config: SearchJob['config'] }): Promise<ProfileResult> {
+  try { return await jsonFetch<ProfileResult>('/v1/discovery/profiles', { method: 'POST', body: JSON.stringify(input) }) } catch { return { ok: false, reason: '画像保存未完成，请刷新核对' } }
+}
+export async function archiveTargetProfile(profile: TargetProfile): Promise<ProfileResult> {
+  try { return await jsonFetch<ProfileResult>(`/v1/discovery/profiles/${encodeURIComponent(profile.id)}/archive`, { method: 'POST', body: JSON.stringify({ expectedVersion: profile.version }) }) } catch { return { ok: false, reason: '画像归档未完成' } }
+}
+
+export async function verifyCustomerEmail(domain: string): Promise<{ ok: boolean; reason?: string }> {
+  try { return await jsonFetch(`/v1/workbench/companies/${encodeURIComponent(domain)}/verify-email`, { method: 'POST', body: '{}' }, 12000) } catch { return { ok: false, reason: '验证未完成，请刷新后重试' } }
+}
+export interface TeamInfo { members?: { id: string; name: string; role: string }[]; ok: boolean; enabled?: boolean; user?: { id: string; name: string; role: string }; note?: string }
+export async function getTeamInfo(): Promise<TeamInfo> {
+  try { return await jsonFetch<TeamInfo>('/v1/team') } catch { return { ok: false } }
+}
+
+export const assignCustomerOwner = (domain: string, ownerId: string, expectedRevision: number) => workbenchRequest(`/companies/${encodeURIComponent(domain)}/assign`, { ownerId, expectedRevision })

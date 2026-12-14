@@ -8,6 +8,7 @@
  *  - json  ：node:sqlite 不可用时的文件兜底，原子 rename 写入
  *  - memory：仅测试用，重启即丢
  */
+import { validateJsonState } from './schema.mjs'
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -97,6 +98,7 @@ const emptyLedgerState = () => ({ ledgerAccounts: {}, ledgerEntries: [], ledgerI
 
 export function createMemoryStore(opts = {}) {
   const now = opts.now ?? (() => Date.now())
+  const workbench = new Map()
   const discoveries = new Map()
   const tasks = new Map()
   const cache = new Map()
@@ -108,8 +110,11 @@ export function createMemoryStore(opts = {}) {
   let audit = []
   return {
     discoveryUpsert(id, payload) { discoveries.set(id, clone(payload)) },
+    workbenchUpsert(id, payload) { workbench.set(id, clone(payload)) },
     discoveryGet(id) { return clone(discoveries.get(id) ?? null) },
+    workbenchGet(id) { return clone(workbench.get(id) ?? null) },
     discoveryList() { return [...discoveries.values()].map(clone) },
+    workbenchList() { return [...workbench.values()].map(clone) },
     mode: 'memory',
     dbPath: null,
     ...makeLedgerTables(ledgerState, () => {}),
@@ -138,7 +143,7 @@ export function createMemoryStore(opts = {}) {
     suppressionGet(domain) { return clone(suppressions.get(domain) ?? null) },
     suppressionList() { return [...suppressions.values()].map(clone) },
     close() {
-      discoveries.clear(); tasks.clear(); cache.clear(); audit = []; outcomes = []; companyRecords.clear(); suppressions.clear()
+      workbench.clear(); discoveries.clear(); tasks.clear(); cache.clear(); audit = []; outcomes = []; companyRecords.clear(); suppressions.clear()
       Object.assign(ledgerState, emptyLedgerState())
     },
   }
@@ -149,8 +154,12 @@ function createSqliteStore(opts) {
   const abs = resolve(dbPath)
   mkdirSync(dirname(abs), { recursive: true })
   const db = new SqliteDatabaseSync(abs)
+  if (db.prepare('PRAGMA user_version').get().user_version > 1) { db.close(); throw new Error('不支持此数据库版本，拒绝修改') }
   db.exec(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS workbench (
+      id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS discoveries (
       id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL
     );
@@ -187,10 +196,14 @@ function createSqliteStore(opts) {
       domain TEXT PRIMARY KEY, payload TEXT NOT NULL, at INTEGER NOT NULL
     );
   `)
+  db.exec('PRAGMA user_version = 1')
   const q = {
     discoveryUpsert: db.prepare('INSERT INTO discoveries(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at'),
+    workbenchUpsert: db.prepare('INSERT INTO workbench(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at'),
     discoveryGet: db.prepare('SELECT payload FROM discoveries WHERE id = ?'),
+    workbenchGet: db.prepare('SELECT payload FROM workbench WHERE id = ?'),
     discoveryList: db.prepare('SELECT payload FROM discoveries ORDER BY updated_at DESC'),
+    workbenchList: db.prepare('SELECT payload FROM workbench ORDER BY updated_at DESC'),
     taskUpsert: db.prepare('INSERT INTO tasks(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at'),
     taskGet: db.prepare('SELECT payload FROM tasks WHERE id = ?'),
     taskList: db.prepare('SELECT payload FROM tasks ORDER BY updated_at DESC'),
@@ -268,8 +281,11 @@ function createSqliteStore(opts) {
   }
   return {
     discoveryUpsert(id, payload) { q.discoveryUpsert.run(id, JSON.stringify(payload), now()) },
+    workbenchUpsert(id, payload) { q.workbenchUpsert.run(id, JSON.stringify(payload), now()) },
     discoveryGet(id) { const row = q.discoveryGet.get(id); return row ? parse(row) : null },
+    workbenchGet(id) { const row = q.workbenchGet.get(id); return row ? parse(row) : null },
     discoveryList() { return q.discoveryList.all().map(parse).filter(Boolean) },
+    workbenchList() { return q.workbenchList.all().map(parse).filter(Boolean) },
     mode: 'sqlite',
     dbPath: abs,
     ...ledgerTables,
@@ -305,12 +321,14 @@ function createSqliteStore(opts) {
 function createJsonStore(opts) {
   const { filePath, now } = opts
   const abs = resolve(filePath)
-  let state = { discoveries: {}, tasks: {}, cache: {}, audit: [], companies: {}, outcomes: [], suppressions: {}, ...emptyLedgerState() }
+  let state = { schemaVersion: 1, workbench: {}, discoveries: {}, tasks: {}, cache: {}, audit: [], companies: {}, outcomes: [], suppressions: {}, ...emptyLedgerState() }
   if (existsSync(abs)) {
     try {
-      const loaded = JSON.parse(readFileSync(abs, 'utf8'))
+      const loaded = validateJsonState(JSON.parse(readFileSync(abs, 'utf8')))
       const ledger = emptyLedgerState()
       state = {
+        schemaVersion: 1,
+        workbench: loaded.workbench ?? {},
         discoveries: loaded.discoveries ?? {},
         tasks: loaded.tasks ?? {}, cache: loaded.cache ?? {}, audit: loaded.audit ?? [],
         companies: loaded.companies ?? {}, outcomes: loaded.outcomes ?? [],
@@ -320,9 +338,7 @@ function createJsonStore(opts) {
         ledgerIdem: loaded.ledgerIdem ?? ledger.ledgerIdem,
       }
     } catch (err) {
-      // 损坏时明确告警并重建，不假装读到了历史数据
-      // eslint-disable-next-line no-console
-      console.warn(`[LeadPilot] 持久化文件 ${abs} 无法解析，已重建：${String(err?.message ?? err)}`)
+      throw new Error(`存储文件损坏或版本不支持，拒绝重建或覆盖：${String(err?.message ?? err)}`)
     }
   }
   function flush() {
@@ -333,8 +349,11 @@ function createJsonStore(opts) {
   }
   return {
     discoveryUpsert(id, payload) { state.discoveries[id] = clone(payload); flush() },
+    workbenchUpsert(id, payload) { state.workbench[id] = clone(payload); flush() },
     discoveryGet(id) { return clone(state.discoveries[id] ?? null) },
+    workbenchGet(id) { return clone(state.workbench[id] ?? null) },
     discoveryList() { return Object.values(state.discoveries).map(clone) },
+    workbenchList() { return Object.values(state.workbench).map(clone) },
     mode: 'json',
     dbPath: abs,
     ...makeLedgerTables(state, flush),

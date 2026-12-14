@@ -1,6 +1,11 @@
+import SetupChecklist from '@/components/customers/SetupChecklist'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Card, SectionTitle } from '@/components/ui'
 import {
+  getTargetProfiles,
+  saveTargetProfile,
+  archiveTargetProfile,
+  type TargetProfile,
   getSearchHealth,
   listSearchJobs,
   createSearchJob,
@@ -104,6 +109,12 @@ function CandidateCard({
           </p>
         ))}
       </details>
+      {c.existingCustomer && (
+        <p className="text-xs text-amber-700">
+          客户库已有：{c.existingCustomer.companyName} · 状态 {c.existingCustomer.status}；请复用原档案，避免重复开发。
+        </p>
+      )}
+      {c.rejectionNote && <p className="text-xs text-muted">排除原因：{c.rejectionNote}</p>}
       {c.status !== 'accepted' && (
         <Button size="sm" disabled={busy} onClick={() => void run('verify')}>
           {busy ? '处理中…' : c.verification ? '重新核验官网' : '抓取官网核验'}
@@ -151,7 +162,7 @@ function CandidateCard({
             </label>
           </div>
           <label className="block text-xs">
-            客户匹配依据
+            客户匹配 / 排除依据
             <textarea
               className="lp-input mt-1 w-full"
               value={note}
@@ -162,7 +173,7 @@ function CandidateCard({
           </label>
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            我已核对官网归属、公司名称与客户匹配依据
+            我已核对官网归属、公司名称与客户匹配 / 排除依据
           </label>
           <div className="flex gap-2">
             <Button
@@ -194,6 +205,9 @@ function CandidateCard({
 }
 
 export default function CompanySearch() {
+  const [profiles, setProfiles] = useState<TargetProfile[]>([])
+  const [profile, setProfile] = useState<TargetProfile | null>(null)
+  const [profileName, setProfileName] = useState('')
   const [health, setHealth] = useState<SearchHealth | null>(null)
   const [jobs, setJobs] = useState<SearchJob[]>([])
   const [selected, setSelected] = useState('')
@@ -208,11 +222,64 @@ export default function CompanySearch() {
   const [language, setLanguage] = useState('en')
   const [role, setRole] = useState('distributor')
   const [budget, setBudget] = useState(5)
+  const config = {
+    keywords: keywords
+      .split(/[,，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+    excludes: excludes
+      .split(/[,，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+    country,
+    language,
+    role,
+    maxRequests: budget,
+  }
+  const profileUnchanged =
+    profile &&
+    Object.entries(config).every(
+      ([key, value]) => JSON.stringify(value) === JSON.stringify(profile.config[key as keyof SearchJob['config']]),
+    )
+  async function saveProfile(copy = false) {
+    setBusy(true)
+    const r = await saveTargetProfile({
+      ...(profile && !copy ? { id: profile.id, expectedVersion: profile.version } : {}),
+      name: profileName,
+      config,
+    })
+    setBusy(false)
+    if (r.ok && r.profile) {
+      setProfile(r.profile)
+      refresh()
+      setError('画像已保存；已有搜索任务不会被修改')
+    } else setError(r.reason ?? '保存失败')
+  }
+  function applyProfile(p: TargetProfile | null) {
+    setProfile(p)
+    setProfileName(p?.name ?? '')
+    if (!p) return
+    setKeywords(p.config.keywords.join(', '))
+    setExcludes(p.config.excludes.join(', '))
+    setCountry(p.config.country)
+    setLanguage(p.config.language)
+    setRole(p.config.role)
+    setBudget(p.config.maxRequests)
+  }
+  async function archiveProfile() {
+    if (!profile) return
+    const r = await archiveTargetProfile(profile)
+    if (r.ok) {
+      applyProfile(null)
+      refresh()
+    } else setError(r.reason ?? '归档失败')
+  }
   const job = result?.job
   useEffect(() => {
     let live = true
-    void Promise.all([getSearchHealth(), listSearchJobs()]).then(([h, r]) => {
+    void Promise.all([getSearchHealth(), listSearchJobs(), getTargetProfiles()]).then(([h, r, p]) => {
       if (!live) return
+      setProfiles(p.profiles ?? [])
       setHealth(h)
       setJobs(r.jobs ?? [])
       if (!r.ok) setError(r.reason ?? '任务列表读取失败')
@@ -255,6 +322,7 @@ export default function CompanySearch() {
       language,
       role,
       maxRequests: budget,
+      ...(profileUnchanged ? { profileId: profile.id, profileVersion: profile.version } : {}),
     })
     setBusy(false)
     if (!r.ok || !r.job) {
@@ -277,6 +345,7 @@ export default function CompanySearch() {
   }
   return (
     <div className="space-y-3">
+      <SetupChecklist />
       <Card className="space-y-3 p-4">
         <SectionTitle title="行业关键词找公司" desc="搜索官网候选，阅读原文后人工确认，再进入邮箱发现与写信流程" />
         <p className="text-xs text-muted">
@@ -286,6 +355,41 @@ export default function CompanySearch() {
               : '搜索未配置：请在服务端设置 LEADPILOT_BRAVE_API_KEY 后重启'
             : '搜索服务不可达，请启动后端并刷新'}
         </p>
+        <div className="space-y-2 rounded-lg border border-line p-3 text-xs">
+          <strong>目标客户画像</strong>
+          <p>保存产品词、地域、语言、客户类型、排除词与预算。修改条件后请保存画像；已有任务保留创建时快照。</p>
+          <select
+            className="lp-input"
+            value={profile?.id ?? ''}
+            onChange={(e) => applyProfile(profiles.find((p) => p.id === e.target.value) ?? null)}
+          >
+            <option value="">新画像 / 临时条件</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · v{p.version}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="画像名称"
+            className="lp-input ml-2"
+            maxLength={80}
+            value={profileName}
+            onChange={(e) => setProfileName(e.target.value)}
+            placeholder="例如：德国液压件经销商"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy || !profileName.trim()} onClick={() => void saveProfile()}>
+              保存画像
+            </Button>
+            <Button size="sm" disabled={busy || !profile || !profileName.trim()} onClick={() => void saveProfile(true)}>
+              另存为新画像
+            </Button>
+            <Button size="sm" disabled={busy || !profile} onClick={() => void archiveProfile()}>
+              归档画像
+            </Button>
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs">
             产品关键词 / 多语言变体（最多 3 个）

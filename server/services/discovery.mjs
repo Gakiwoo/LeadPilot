@@ -141,10 +141,52 @@ export function createDiscovery({
       }, ms),
     )
   }
+  function profiles() {
+    return { ok: true, profiles: store.workbenchList().filter((p) => p.kind === 'target_profile' && !p.archived) }
+  }
+  function saveProfile(input = {}) {
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      typeof input.name !== 'string' ||
+      !input.name.trim() ||
+      input.name.length > 80
+    )
+      return bad('画像名称为必填，最多 80 字')
+    const planned = planDiscovery(input.config ?? {})
+    if (!planned.ok) return planned
+    const prior = input.id ? store.workbenchGet(`profile:${input.id}`) : null
+    if (input.id && (!prior || prior.kind !== 'target_profile' || prior.archived)) return bad('画像不存在或已归档')
+    if (prior && input.expectedVersion !== prior.version) return bad('画像已更新，请重新载入后保存')
+    if (!prior && profiles().profiles.length >= 100) return bad('最多保存 100 个有效画像，请先归档不用的画像')
+    const profile = {
+      kind: 'target_profile',
+      id: prior?.id ?? randomUUID(),
+      name: input.name.trim(),
+      config: planned.config,
+      version: (prior?.version ?? 0) + 1,
+      updatedAt: new Date(now()).toISOString(),
+      archived: false,
+    }
+    store.workbenchUpsert(`profile:${profile.id}`, profile)
+    return { ok: true, profile }
+  }
+  function archiveProfile(id, version) {
+    const prior = store.workbenchGet(`profile:${id}`)
+    if (!prior || prior.kind !== 'target_profile' || prior.version !== version) return bad('画像不存在或版本已变化')
+    store.workbenchUpsert(`profile:${id}`, { ...prior, archived: true, version: prior.version + 1 })
+    return { ok: true }
+  }
   function create(input) {
     if (store.discoveryList().filter((j) => j.kind === 'company_search').length >= 100)
       return bad('本机最多保留 100 个搜索任务，请先归档数据库再新建')
-    const planned = planDiscovery(input)
+    const profile = input?.profileId ? store.workbenchGet(`profile:${input.profileId}`) : null
+    if (
+      input?.profileId &&
+      (!profile || profile.kind !== 'target_profile' || profile.archived || input.profileVersion !== profile.version)
+    )
+      return bad('画像已变化或已归档，请重新载入')
+    const planned = planDiscovery(profile ? profile.config : input)
     if (!planned.ok) return planned
     if (!provider.health().configured)
       return { ok: false, code: 'SEARCH_UNCONFIGURED', reason: '请先配置服务端 LEADPILOT_BRAVE_API_KEY' }
@@ -153,6 +195,7 @@ export function createDiscovery({
       kind: 'company_search',
       createdAt: new Date(now()).toISOString(),
       config: planned.config,
+      profileSnapshot: profile ? { id: profile.id, version: profile.version, name: profile.name } : null,
       queries: planned.queries,
       queryIndex: 0,
       offset: 0,
@@ -343,6 +386,7 @@ export function createDiscovery({
     if (c.status === 'accepted') return { ok: true, job: summary(job), alreadyAccepted: true }
     if (input.action === 'reject') {
       c.status = 'rejected'
+      c.rejectionNote = typeof input.note === 'string' ? input.note.trim().slice(0, 1000) : ''
       c.reviewedAt = new Date(now()).toISOString()
       save(job)
       return { ok: true, job: summary(job) }
@@ -404,6 +448,9 @@ export function createDiscovery({
   }
   return {
     create,
+    profiles,
+    saveProfile,
+    archiveProfile,
     control,
     step,
     verify,
@@ -427,7 +474,14 @@ export function createDiscovery({
         job: summary(job),
         page: pageNo,
         pageSize: 20,
-        candidates: job.candidates.slice((pageNo - 1) * 20, pageNo * 20),
+        candidates: job.candidates
+          .slice((pageNo - 1) * 20, pageNo * 20)
+          .map((c) => ({
+            ...c,
+            existingCustomer: store.companyGet(c.domain)
+              ? { status: store.companyGet(c.domain).status, companyName: store.companyGet(c.domain).companyName }
+              : null,
+          })),
       }
     },
     close() {

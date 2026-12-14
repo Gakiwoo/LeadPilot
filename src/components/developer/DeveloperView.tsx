@@ -48,7 +48,7 @@ export default function DeveloperView() {
       {tab === 'list' && (
         <div className="space-y-3">
           <ImportedCompanies />
-          <CompanyList />
+          <details><summary className="cursor-pointer text-xs text-muted">查看演示评分列表（演示数据）</summary><CompanyList /></details>
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import RealCustomers from '@/components/customers/RealCustomers'
 import { useState } from 'react'
 import { AlertTriangle, FileText, Gauge, LayoutTemplate, Mail, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { assertNoBatchSend, checkSendGates, type SendGateResult } from '@/domain/compliance'
@@ -7,7 +8,7 @@ import { Badge, Button, Card, DemoBanner, EmptyState, SectionTitle, StatTile, St
 import BatchPipelinePanel from './BatchPipelinePanel'
 import TemplateLibrary from './TemplateLibrary'
 
-export default function OutreachView() {
+function DemoOutreachView() {
   const companies = useAppStore((s) => s.companies)
   const outreach = useAppStore((s) => s.outreach)
   const settings = useAppStore((s) => s.settings)
@@ -158,4 +159,12 @@ export default function OutreachView() {
       <TemplateLibrary open={tplOpen} onClose={() => setTplOpen(false)} />
     </div>
   )
+}
+
+export default function OutreachView() {
+  const [demo, setDemo] = useState(false)
+  return <div className="space-y-3">
+    <div className="flex gap-2"><Button size="sm" onClick={() => setDemo(false)} disabled={!demo}>真实客户</Button><Button size="sm" onClick={() => setDemo(true)} disabled={demo}>查看演示功能</Button></div>
+    {demo ? <DemoOutreachView /> : <RealCustomers mode="outreach" />}
+  </div>
 }

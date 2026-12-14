@@ -1,3 +1,4 @@
+import RealCustomers from '@/components/customers/RealCustomers'
 import { useMemo, useState } from 'react'
 import { Download, KanbanSquare, LayoutList, Save, TrendingUp } from 'lucide-react'
 import type { Company, CompanyStatus } from '@/types'
@@ -9,7 +10,7 @@ import { Badge, Button, Card, DemoBanner, EmptyState, GradeBadge, SectionTitle, 
 
 const BOARD_COLUMNS: CompanyStatus[] = ['new', 'drafted', 'sent', 'replied', 'interested', 'won']
 
-export default function CrmView() {
+function DemoCrmView() {
   const view = useAppStore((s) => s.crmView)
   const setCrmView = useAppStore((s) => s.setCrmView)
   const companies = useAppStore((s) => s.companies)
@@ -175,4 +176,12 @@ export default function CrmView() {
       </div>
     </div>
   )
+}
+
+export default function CrmView() {
+  const [demo, setDemo] = useState(false)
+  return <div className="space-y-3">
+    <div className="flex gap-2"><Button size="sm" onClick={() => setDemo(false)} disabled={!demo}>真实客户</Button><Button size="sm" onClick={() => setDemo(true)} disabled={demo}>查看演示功能</Button></div>
+    {demo ? <DemoCrmView /> : <RealCustomers mode="crm" />}
+  </div>
 }

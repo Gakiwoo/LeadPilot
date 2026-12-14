@@ -1,0 +1,49 @@
+{
+  "version": "customer-workflow-v1",
+  "manualTransitions": {
+    "interested": [
+      "replied"
+    ],
+    "quoted": [
+      "interested"
+    ],
+    "won": [
+      "quoted"
+    ],
+    "not_interested": [
+      "sent",
+      "replied",
+      "interested",
+      "quoted"
+    ],
+    "new": [
+      "bounced"
+    ]
+  },
+  "terminalStatuses": [
+    "unsubscribed",
+    "invalid"
+  ],
+  "scorePolicy": {
+    "version": "evidence-dimensions-v1",
+    "weights": {
+      "match": 0.3,
+      "propensity": 0.25,
+      "size": 0.15,
+      "import": 0.2,
+      "contact": 0.1
+    },
+    "size": {
+      "S": 55,
+      "M": 75,
+      "L": 90,
+      "XL": 80
+    },
+    "import": {
+      "confirmed": 100,
+      "inferred": 70,
+      "contradicted": 0
+    },
+    "minimumCompositeDimensions": 3
+  }
+}
