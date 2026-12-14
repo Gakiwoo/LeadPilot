@@ -374,7 +374,10 @@ export function createWorkbench({
     if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('请求内容必须为对象')
     const draft = draftById(id)
     if (!draft) return failure('草稿不存在')
-    if (input.expectedVersion !== draft.version) return failure('草稿已有新版本，请刷新后再编辑')
+    if (input.expectedVersion !== draft.version) {
+      if (input.subject === draft.subject && input.body === draft.body) return { ok: true, draft }
+      return { ok: false, code: 'DRAFT_CONFLICT', reason: '草稿已有新版本；本机文字已保留，请核对服务端版本后处理' }
+    }
     if (
       typeof input.subject !== 'string' ||
       typeof input.body !== 'string' ||
@@ -382,6 +385,7 @@ export function createWorkbench({
       input.body.length > 30000
     )
       return failure('主题或正文格式不合法或超长')
+    if (input.subject === draft.subject && input.body === draft.body) return { ok: true, draft }
     const version = draft.version + 1
     const errors = validateEmailDraft({ subject: input.subject, body: input.body }).errors
     const next = {

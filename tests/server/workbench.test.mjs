@@ -203,6 +203,10 @@ describe('real customer workbench', () => {
     const saved = w.editDraft(draft.id, { expectedVersion: 1, subject: 'Edited fittings supply', body: BODY })
     expect(saved.draft.version).toBe(2)
     expect(saved.draft.versions).toHaveLength(2)
+    const retry = w.editDraft(draft.id, { expectedVersion: 1, subject: 'Edited fittings supply', body: BODY })
+    expect(retry.ok).toBe(true)
+    expect(retry.draft.version).toBe(2)
+    expect(retry.draft.versions).toHaveLength(2)
     expect(w.editDraft(draft.id, { expectedVersion: 1, subject: 'Stale', body: BODY }).ok).toBe(false)
     expect(
       w.exportDrafts({ items: [{ id: draft.id, version: 1, confirmed: true }], sender: SENDER, footer: FOOTER }).ok,

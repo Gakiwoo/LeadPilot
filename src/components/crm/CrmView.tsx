@@ -1,3 +1,4 @@
+import { DEMO_ENABLED } from '@/store/demo-bootstrap'
 import RealCustomers from '@/components/customers/RealCustomers'
 import { useMemo, useState } from 'react'
 import { Download, KanbanSquare, LayoutList, Save, TrendingUp } from 'lucide-react'
@@ -181,7 +182,7 @@ function DemoCrmView() {
 export default function CrmView() {
   const [demo, setDemo] = useState(false)
   return <div className="space-y-3">
-    <div className="flex gap-2"><Button size="sm" onClick={() => setDemo(false)} disabled={!demo}>真实客户</Button><Button size="sm" onClick={() => setDemo(true)} disabled={demo}>查看演示功能</Button></div>
-    {demo ? <DemoCrmView /> : <RealCustomers mode="crm" />}
+    <div className="flex gap-2"><Button size="sm" onClick={() => setDemo(false)} disabled={!demo}>真实客户</Button>{DEMO_ENABLED && <Button size="sm" onClick={() => setDemo(true)} disabled={demo}>查看演示功能</Button>}</div>
+    {DEMO_ENABLED && demo ? <DemoCrmView /> : <RealCustomers mode="crm" />}
   </div>
 }

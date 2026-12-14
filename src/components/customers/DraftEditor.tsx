@@ -1,3 +1,4 @@
+import { createDraftSync } from '@/domain/draft-sync'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Card } from '@/components/ui'
 import { useAppStore } from '@/store/useAppStore'
@@ -44,9 +45,32 @@ export default function DraftEditor({
     }
     return null
   })
-  const [subject, setSubject] = useState(cached?.subject ?? draft.subject)
-  const [body, setBody] = useState(cached?.body ?? draft.body)
-  const [baseVersion, setBaseVersion] = useState(cached?.version ?? draft.version)
+  const [sync] = useState(() =>
+    createDraftSync(
+      draft,
+      (value) => saveRealDraft(draft.id, { subject: value.subject, body: value.body, expectedVersion: value.version }),
+      cached,
+    ),
+  )
+  const [snapshot, setSnapshot] = useState(sync.snapshot)
+  const { subject, body, version: baseVersion } = snapshot
+  useEffect(() => sync.subscribe(setSnapshot), [sync])
+  useEffect(() => {
+    sync.receive(draft)
+  }, [sync, draft])
+  useEffect(() => {
+    if (readOnly || snapshot.status !== 'dirty') return
+    const timer = setTimeout(() => void sync.flush(), 1200)
+    return () => clearTimeout(timer)
+  }, [sync, readOnly, snapshot])
+  useEffect(() => {
+    setConfirmed(false)
+    if (snapshot.status === 'saved') onChange()
+  }, [snapshot.version]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (snapshot.status === 'conflict') onChange()
+  }, [snapshot.status]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [confirmed, setConfirmed] = useState(false)
@@ -57,7 +81,8 @@ export default function DraftEditor({
     postalAddress: settings.profile.address ?? '',
     unsubscribe: 'Reply unsubscribe to opt out / 回复退订',
   })
-  const dirty = subject !== draft.subject || body !== draft.body
+  const dirty = snapshot.status !== 'saved'
+  const saving = snapshot.status === 'saving'
   useEffect(() => {
     try {
       if (dirty) localStorage.setItem(cacheKey, JSON.stringify({ subject, body, version: baseVersion }))
@@ -67,17 +92,7 @@ export default function DraftEditor({
     }
   }, [cacheKey, dirty, subject, body, baseVersion])
   async function save() {
-    setBusy(true)
-    const r = await saveRealDraft(draft.id, { subject, body, expectedVersion: baseVersion })
-    setBusy(false)
-    if (r.ok && r.draft) {
-      setBaseVersion(r.draft.version)
-      setMessage(
-        r.draft.validationErrors.length ? `已保存，但暂不能导出：${r.draft.validationErrors.join('；')}` : '草稿已保存',
-      )
-      setConfirmed(false)
-      onChange()
-    } else setMessage(errorText(r))
+    await sync.flush()
   }
   async function exportDraft() {
     setBusy(true)
@@ -97,7 +112,7 @@ export default function DraftEditor({
     <Card className="space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <strong>{draft.to}</strong>
-        <Badge>第 {draft.version} 版</Badge>
+        <Badge>第 {baseVersion} 版</Badge>
         <span>
           {dateText(draft.updatedAt)} · 导出 {draft.exports.length} 次
         </span>
@@ -119,9 +134,10 @@ export default function DraftEditor({
         <input
           className="lp-input mt-1 w-full"
           value={subject}
+          disabled={readOnly}
           maxLength={500}
           onChange={(e) => {
-            setSubject(e.target.value)
+            sync.edit(e.target.value, body)
             setConfirmed(false)
           }}
         />
@@ -131,24 +147,23 @@ export default function DraftEditor({
         <textarea
           className="lp-input mt-1 min-h-48 w-full"
           value={body}
+          disabled={readOnly}
           maxLength={30000}
           onChange={(e) => {
-            setBody(e.target.value)
+            sync.edit(subject, e.target.value)
             setConfirmed(false)
           }}
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={readOnly || busy || !dirty} onClick={() => void save()}>
-          保存修改
+        <Button size="sm" disabled={readOnly || busy || saving || !dirty} onClick={() => void save()}>
+          保存 / 重试
         </Button>
         <Button
           size="sm"
-          disabled={readOnly || busy}
+          disabled={readOnly || busy || saving}
           onClick={() => {
-            setSubject(draft.subject)
-            setBody(draft.body)
-            setBaseVersion(draft.version)
+            sync.reset(draft)
             setConfirmed(false)
             setMessage('已载入服务端版本')
           }}
@@ -156,7 +171,9 @@ export default function DraftEditor({
           放弃修改并载入服务端版本
         </Button>
         <span className="text-xs text-muted">
-          {dirty ? '修改已尝试暂存本机；点击保存后同步服务端' : '已保存内容可在刷新后继续查看'}
+          {snapshot.status === 'dirty'
+            ? '等待自动保存…'
+            : snapshot.message || (dirty ? '修改尚未同步；本机文字保留' : '已保存到服务端')}
         </span>
       </div>
       {draft.validationErrors.length > 0 && (
@@ -211,7 +228,7 @@ export default function DraftEditor({
         </label>
         <Button
           size="sm"
-          disabled={readOnly || busy || dirty || !confirmed || stopped(company.status)}
+          disabled={readOnly || busy || saving || dirty || !confirmed || stopped(company.status)}
           onClick={() => void exportDraft()}
         >
           导出 mbox 草稿
