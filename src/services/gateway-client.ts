@@ -784,6 +784,7 @@ export interface SearchCandidate {
   verification: { ok: boolean; reason?: string; url?: string; text?: string; fetchedAt?: string; hash?: string; matchedKeywords?: string[] } | null
 }
 export interface SearchJob {
+  archived?: boolean
   id: string; createdAt: string; updatedAt: string
   config: { keywords: string[]; country: string; language: string; role: string; maxRequests: number; excludes: string[] }
   queries: string[]; queryIndex: number; offset: number; requestsUsed: number; pagesCompleted: number
@@ -792,6 +793,7 @@ export interface SearchJob {
   status: 'paused' | 'running' | 'failed' | 'completed' | 'budget_exhausted'; error: string | null
 }
 export interface SearchResult {
+  total?: number
   ok: boolean; reason?: string; code?: string; job?: SearchJob; jobs?: SearchJob[]
   candidates?: SearchCandidate[]; candidate?: SearchCandidate; page?: number; alreadyAccepted?: boolean
 }
@@ -806,7 +808,7 @@ export async function getSearchHealth(): Promise<SearchHealth | null> {
     return typeof health.configured === 'boolean' ? health : null
   } catch { return null }
 }
-export const listSearchJobs = () => searchRequest('/v1/discovery/jobs')
+export const listSearchJobs = (page = 1, archived = false) => searchRequest(`/v1/discovery/jobs?page=${page}&archived=${archived}`)
 export const createSearchJob = (config: SearchJob['config'] & { profileId?: string; profileVersion?: number }) => searchRequest('/v1/discovery/jobs', config)
 export const getSearchJob = (id: string, page = 1) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}?page=${page}`)
 export const controlSearchJob = (id: string, action: 'pause' | 'resume') => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/${action}`, {})
@@ -840,6 +842,7 @@ export interface RealCustomerDetail extends RealCustomer {
   }; drafts: SavedDraft[]
 }
 export interface RealJob {
+  archived?: boolean
   id: string; type: RealJobType; status: 'paused' | 'running' | 'completed'; createdAt: string; note?: string
   items: { domain: string; status: 'pending' | 'running' | 'succeeded' | 'degraded' | 'failed'; reason: string; attempts: number; draftId?: string }[]
   summary: Record<'pending' | 'running' | 'succeeded' | 'degraded' | 'failed', number>
@@ -859,7 +862,7 @@ export const listRealCustomers = (query = '', status = '', page = 1) => workbenc
 export const getRealCustomer = (domain: string) => workbenchRequest(`/companies/${encodeURIComponent(domain)}`)
 export const updateRealCustomer = (domain: string, input: { expectedRevision: number; owner?: string; companyName?: string; country?: string; productHint?: string; contactEmail?: string; note?: string; nextFollowAt?: string }) => workbenchRequest(`/companies/${encodeURIComponent(domain)}`, input)
 export const recordRealOutcome = (domain: string, input: { eventId: string; event: string; note: string; confirmed: boolean }) => workbenchRequest(`/companies/${encodeURIComponent(domain)}/outcomes`, input)
-export const listRealJobs = () => workbenchRequest('/jobs')
+export const listRealJobs = (page = 1, archived = false) => workbenchRequest(`/jobs?page=${page}&archived=${archived}`)
 export const createRealJob = (type: RealJobType, domains: string[]) => workbenchRequest('/jobs', { type, domains })
 export const controlRealJob = (id: string, action: 'pause' | 'resume' | 'retry-failed') => workbenchRequest(`/jobs/${encodeURIComponent(id)}/${action}`, {})
 export const listSavedDrafts = () => workbenchRequest('/drafts')
@@ -893,3 +896,10 @@ export async function getTeamInfo(): Promise<TeamInfo> {
 }
 
 export const assignCustomerOwner = (domain: string, ownerId: string, expectedRevision: number) => workbenchRequest(`/companies/${encodeURIComponent(domain)}/assign`, { ownerId, expectedRevision })
+
+export const archiveRealJob = (id: string, archived: boolean) => workbenchRequest(`/jobs/${encodeURIComponent(id)}/archive`, { archived })
+export const archiveSearchJob = (id: string, archived: boolean) => searchRequest(`/v1/discovery/jobs/${encodeURIComponent(id)}/archive`, { archived })
+export interface AuditPage { ok: boolean; reason?: string; total?: number; page?: number; items?: { actor: string; path: string; method: string; outcome?: string; status?: number; requestId?: string; at: number }[] }
+export async function getTeamAudit(page = 1, actor = '', path = ''): Promise<AuditPage> {
+  try { return await jsonFetch(`/v1/team/audit?page=${page}&actor=${encodeURIComponent(actor)}&path=${encodeURIComponent(path)}`) } catch { return { ok: false, reason: '审计记录读取失败' } }
+}

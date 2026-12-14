@@ -42,12 +42,34 @@ export function createTeam({ env = process.env, security, store } = {}) {
   function allows(user, method, path) {
     if (!user) return false
     if (user.role === 'admin') return true
+    if (path === '/v1/team/audit') return false
     const shared = /^\/v1\/(workbench|discovery|team)(\/|$)/.test(path)
     if (method === 'GET') return shared
     if (user.role === 'viewer') return false
     return /^\/v1\/(workbench|discovery|contacts)(\/|$)/.test(path) || path === '/v1/import/companies'
   }
   return {
+    queryAudit(input = {}) {
+      const rows = store
+        .auditList(2000)
+        .filter(
+          (e) =>
+            e.kind === 'team_request' &&
+            (!input.actor || e.actor === input.actor) &&
+            (!input.path || String(e.path).includes(String(input.path))) &&
+            (!input.outcome || e.outcome === input.outcome),
+        )
+        .reverse()
+      const page = Math.max(1, Math.min(80, Math.trunc(Number(input.page) || 1)))
+      return {
+        ok: true,
+        items: rows.slice((page - 1) * 25, page * 25),
+        total: rows.length,
+        page,
+        pageSize: 25,
+        note: '最多查询最近 2000 条审计记录；历史留存受存储上限约束。',
+      }
+    },
     identify,
     allows,
     info: (user) => ({
@@ -57,15 +79,21 @@ export function createTeam({ env = process.env, security, store } = {}) {
       members: members.map(({ id, name, role }) => ({ id, name, role })),
       note: '同一团队共享客户库；角色控制读写，不提供跨组织或按负责人隔离。',
     }),
-    audit(user, method, path) {
+    audit(user, method, path, outcome = 'authorized', requestId, status) {
       store.auditAppend({
         kind: 'team_request',
+        outcome,
+        requestId,
+        status,
         actor: user.id,
         role: user.role,
         method,
         path,
         at: Date.now(),
-        note: '已授权请求记录，不代表业务操作成功',
+        note:
+          outcome === 'completed'
+            ? 'HTTP 请求已完成；具体业务结果需结合状态码及客户记录核对'
+            : '已授权请求记录，不代表业务操作成功',
       })
     },
   }

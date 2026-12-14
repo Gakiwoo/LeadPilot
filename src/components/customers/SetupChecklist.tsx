@@ -1,3 +1,4 @@
+import AuditHistory from './AuditHistory'
 import { useEffect, useState } from 'react'
 import { Button, Card } from '@/components/ui'
 import { getSearchHealth, probeGateway, getTeamInfo, type TeamInfo } from '@/services/adapters'
@@ -36,6 +37,7 @@ export default function SetupChecklist() {
   const identity = Boolean(profile.senderName && profile.companyNameEn && profile.address)
   return (
     <Card className="space-y-2 p-3 text-xs">
+      {team?.user?.role === 'admin' && <AuditHistory />}
       <details className="mb-2">
         <summary className="cursor-pointer">
           团队身份：{team?.user ? `${team.user.name} · ${team.user.role}` : '未登录 / 连接不可用'}

@@ -28,6 +28,7 @@ import { batchRoutes } from './routes/batch.mjs'
 import { sourceRoutes } from './routes/sources.mjs'
 import { createCompanySearch } from './services/company-search.mjs'
 import { createDiscovery } from './services/discovery.mjs'
+import { randomUUID } from 'node:crypto'
 import { createTeam } from './http/team.mjs'
 import { createEmailVerifier } from './services/email-verifier.mjs'
 import { createWorkbench } from './services/workbench.mjs'
@@ -70,6 +71,7 @@ export function createApp(opts = {}) {
   }
 
   const router = createRouter([
+    [{ method: 'GET', path: '/v1/team/audit', handler: (_req, res, url) => respond.json(res, 200, team.queryAudit(Object.fromEntries(url.searchParams))) }],
     [{ method: 'GET', path: '/v1/team', handler: (req, res) => respond.json(res, 200, team.info(req.principal)) }],
     systemRoutes(ctx),
     gatewayRoutes(ctx),
@@ -125,7 +127,11 @@ export function createApp(opts = {}) {
       }
 
       if (path !== '/health' && !team.allows(req.principal, method, path)) return fail(res, 403, 'E6013', '权限不足', '当前角色不允许此操作', '请联系管理员')
-      if (path !== '/health' && method === 'POST') team.audit(req.principal, method, path)
+      if (path !== '/health' && method === 'POST') {
+        const requestId = randomUUID()
+        team.audit(req.principal, method, path, 'authorized', requestId)
+        res.once?.('finish', () => { try { team.audit(req.principal, method, path, 'completed', requestId, res.statusCode) } catch { console.error('[LeadPilot] 请求完成后的审计写入失败') } })
+      }
 
       // 带体的写请求必须是 application/json：跨站「简单请求」发不出这个类型。
       const bodyType = security.contentTypeGuard(req)

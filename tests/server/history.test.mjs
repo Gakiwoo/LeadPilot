@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { createMemoryStore } from '../../server/persistence/store.mjs'
+import { createDiscovery } from '../../server/services/discovery.mjs'
+import { createWorkbench } from '../../server/services/workbench.mjs'
+import { createBatchPipeline } from '../../server/services/batch.mjs'
+import { pageRows } from '../../server/core/pagination.mjs'
+import { createTeam } from '../../server/http/team.mjs'
+import { createSecurity } from '../../server/http/security.mjs'
+const config = { keywords: ['fittings'], country: 'DE', language: 'en', role: 'importer', maxRequests: 2 }
+it('bounds and separates pages', () => {
+  expect(
+    pageRows(
+      Array.from({ length: 60 }, (_, i) => i),
+      { page: 2 },
+    ).items,
+  ).toEqual(Array.from({ length: 25 }, (_, i) => i + 25))
+  expect(pageRows([1], { page: -100 }).page).toBe(1)
+  expect(pageRows([1], { page: Infinity }).items).toEqual([])
+})
+describe('archived history', () => {
+  it('search archive preserves candidates, blocks execution, frees active capacity and can be restored', async () => {
+    const store = createMemoryStore()
+    const batch = createBatchPipeline({ store })
+    const d = createDiscovery({
+      store,
+      batch,
+      autoRun: false,
+      provider: {
+        health: () => ({ configured: true }),
+        search: async () => ({ ok: true, hits: [{ url: 'https://co.example', title: 'Co' }], hasMore: false }),
+      },
+    })
+    const id = d.create(config).job.id
+    d.control(id, 'resume')
+    expect(d.archiveJob(id, true).ok).toBe(false)
+    await d.step(id)
+    expect(d.archiveJob(id, true).ok).toBe(true)
+    expect(d.list()).toHaveLength(0)
+    expect(d.list({ archived: 'true' }).jobs).toHaveLength(1)
+    expect(d.snapshot(id).candidates).toHaveLength(1)
+    expect(d.control(id, 'resume').ok).toBe(false)
+    expect(d.archiveJob(id, false).ok).toBe(true)
+    expect(d.list()).toHaveLength(1)
+  })
+  it('workbench archive retains customer records and pending work and blocks resume until restored', () => {
+    const store = createMemoryStore()
+    const batch = createBatchPipeline({ store })
+    batch.importCompanies({ rows: [{ company_name: 'Co', domain: 'co.example' }] })
+    const w = createWorkbench({ store, batch, autoRun: false })
+    const job = w.createJob({ type: 'generate', domains: ['co.example'] }).job
+    expect(w.archiveJob(job.id, true).ok).toBe(true)
+    expect(w.jobs().jobs).toHaveLength(0)
+    expect(w.jobs({ archived: 'true' }).jobs[0].items[0].status).toBe('pending')
+    expect(w.control(job.id, 'resume').ok).toBe(false)
+    expect(w.archiveJob(job.id, false).ok).toBe(true)
+    expect(w.control(job.id, 'resume').ok).toBe(true)
+    expect(w.archiveJob(job.id, true).ok).toBe(false)
+    expect(store.companyGet('co.example')).toBeTruthy()
+    w.close()
+  })
+})
+it('filters audit records without exposing ordinary gateway entries', () => {
+  const store = createMemoryStore()
+  const team = createTeam({ store, env: {}, security: createSecurity({ loopback: true, cors: [] }) })
+  store.auditAppend({ kind: 'gateway', prompt: 'must not be returned' })
+  team.audit({ id: 'alice', role: 'editor' }, 'POST', '/v1/workbench/jobs', 'authorized', 'request-1')
+  team.audit({ id: 'alice', role: 'editor' }, 'POST', '/v1/workbench/jobs', 'completed', 'request-1', 400)
+  expect(team.queryAudit({ actor: 'alice', outcome: 'completed' }).items[0].status).toBe(400)
+  expect(team.queryAudit({ actor: 'other' }).items).toEqual([])
+  expect(JSON.stringify(team.queryAudit())).not.toContain('must not be returned')
+})

@@ -2,6 +2,7 @@ import SetupChecklist from '@/components/customers/SetupChecklist'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Card, SectionTitle } from '@/components/ui'
 import {
+  archiveSearchJob,
   getTargetProfiles,
   saveTargetProfile,
   archiveTargetProfile,
@@ -209,6 +210,9 @@ export default function CompanySearch() {
   const [profile, setProfile] = useState<TargetProfile | null>(null)
   const [profileName, setProfileName] = useState('')
   const [health, setHealth] = useState<SearchHealth | null>(null)
+  const [historyPage, setHistoryPage] = useState(1)
+  const [historyTotal, setHistoryTotal] = useState(0)
+  const [archived, setArchived] = useState(false)
   const [jobs, setJobs] = useState<SearchJob[]>([])
   const [selected, setSelected] = useState('')
   const [result, setResult] = useState<SearchResult | null>(null)
@@ -277,18 +281,21 @@ export default function CompanySearch() {
   const job = result?.job
   useEffect(() => {
     let live = true
-    void Promise.all([getSearchHealth(), listSearchJobs(), getTargetProfiles()]).then(([h, r, p]) => {
-      if (!live) return
-      setProfiles(p.profiles ?? [])
-      setHealth(h)
-      setJobs(r.jobs ?? [])
-      if (!r.ok) setError(r.reason ?? '任务列表读取失败')
-      setSelected((old) => old || r.jobs?.[0]?.id || '')
-    })
+    void Promise.all([getSearchHealth(), listSearchJobs(historyPage, archived), getTargetProfiles()]).then(
+      ([h, r, p]) => {
+        if (!live) return
+        setProfiles(p.profiles ?? [])
+        setHealth(h)
+        setJobs(r.jobs ?? [])
+        setHistoryTotal(r.total ?? 0)
+        if (!r.ok) setError(r.reason ?? '任务列表读取失败')
+        setSelected((old) => old || r.jobs?.[0]?.id || '')
+      },
+    )
     return () => {
       live = false
     }
-  }, [revision])
+  }, [revision, historyPage, archived])
   useEffect(() => {
     if (!selected) return
     let live = true
@@ -471,6 +478,26 @@ export default function CompanySearch() {
           {error}
         </p>
       )}
+      <div className="flex flex-wrap gap-2 text-xs">
+        <Button
+          size="sm"
+          onClick={() => {
+            setArchived((v) => !v)
+            setHistoryPage(1)
+          }}
+        >
+          {archived ? '查看有效搜索' : '查看归档搜索'}
+        </Button>
+        <Button size="sm" disabled={historyPage <= 1} onClick={() => setHistoryPage((p) => p - 1)}>
+          上一页
+        </Button>
+        <span>
+          {historyPage}/{Math.max(1, Math.ceil(historyTotal / 25))} · {historyTotal} 个任务
+        </span>
+        <Button size="sm" disabled={historyPage * 25 >= historyTotal} onClick={() => setHistoryPage((p) => p + 1)}>
+          下一页
+        </Button>
+      </div>
       {jobs.length > 0 && (
         <label className="block text-xs">
           已保存的搜索任务
@@ -520,6 +547,17 @@ export default function CompanySearch() {
               <p key={q}>{q}</p>
             ))}
           </details>
+          <Button
+            size="sm"
+            disabled={busy || job.status === 'running'}
+            onClick={async () => {
+              const r = await archiveSearchJob(job.id, !job.archived)
+              setError(r.ok ? '归档状态已更新；候选及客户仍保留' : (r.reason ?? '归档失败'))
+              refresh()
+            }}
+          >
+            {job.archived ? '恢复归档任务' : '归档任务'}
+          </Button>
           {job.error && <p className="text-amber-700">{job.error}</p>}
           <div className="flex gap-2">
             <Button size="sm" disabled={busy || job.status !== 'running'} onClick={() => void control('pause')}>
@@ -529,6 +567,7 @@ export default function CompanySearch() {
               size="sm"
               disabled={
                 busy ||
+                Boolean(job.archived) ||
                 job.status === 'running' ||
                 job.status === 'completed' ||
                 job.requestsUsed >= job.config.maxRequests

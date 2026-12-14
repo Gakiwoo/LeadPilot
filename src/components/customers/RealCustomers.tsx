@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button, Card, SectionTitle } from '@/components/ui'
 import { toCsv, downloadCsv } from '@/domain/compliance'
 import {
+  archiveRealJob,
   getTeamInfo,
   listRealCustomers,
   listRealJobs,
@@ -34,6 +35,9 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
   const [rows, setRows] = useState<RealCustomer[]>([])
   const [total, setTotal] = useState(0)
   const [metrics, setMetrics] = useState<RealMetrics | null>(null)
+  const [jobPage, setJobPage] = useState(1)
+  const [jobTotal, setJobTotal] = useState(0)
+  const [archived, setArchived] = useState(false)
   const [jobs, setJobs] = useState<RealJob[]>([])
   const [drafts, setDrafts] = useState<SavedDraftSummary[]>([])
   const [query, setQuery] = useState('')
@@ -52,7 +56,7 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
     void Promise.all([
       listRealCustomers(query, status, page),
       getRealMetrics(),
-      listRealJobs(),
+      listRealJobs(jobPage, archived),
       listSavedDrafts(),
     ]).then(([r, m, j, d]) => {
       if (!live) return
@@ -64,12 +68,13 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
       setTotal(r.total ?? 0)
       setMetrics(m)
       setJobs(j.jobs ?? [])
+      setJobTotal(j.total ?? 0)
       setDrafts(d.drafts ?? [])
     })
     return () => {
       live = false
     }
-  }, [query, status, page, revision])
+  }, [query, status, page, revision, jobPage, archived])
   const running = jobs.some((j) => j.status === 'running')
   useEffect(() => {
     if (!running) return
@@ -337,7 +342,27 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
         />
       )}
       <Card className="space-y-2 p-4">
-        <SectionTitle title="批次进度" desc="逐家公司保存结果；暂停后当前请求会完成，刷新不会重新创建任务" />
+        <SectionTitle title="批次进度与历史" desc="逐家公司保存结果；暂停后当前请求会完成，刷新不会重新创建任务" />
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Button
+            size="sm"
+            onClick={() => {
+              setArchived((v) => !v)
+              setJobPage(1)
+            }}
+          >
+            {archived ? '查看有效批次' : '查看归档批次'}
+          </Button>
+          <Button size="sm" disabled={jobPage <= 1} onClick={() => setJobPage((p) => p - 1)}>
+            上一页
+          </Button>
+          <span>
+            {jobPage}/{Math.max(1, Math.ceil(jobTotal / 25))} · {jobTotal} 个批次
+          </span>
+          <Button size="sm" disabled={jobPage * 25 >= jobTotal} onClick={() => setJobPage((p) => p + 1)}>
+            下一页
+          </Button>
+        </div>
         {jobs.length === 0 && (
           <p className="text-xs text-muted">尚无批次。勾选客户后启动补资料、发现邮箱、研判或生成草稿。</p>
         )}
@@ -348,6 +373,17 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
               {j.summary.failed} / 待处理 {j.summary.pending} · {dateText(j.createdAt)}
             </summary>
             <p>{j.note}</p>
+            <Button
+              size="sm"
+              disabled={readOnly || busy || j.status === 'running'}
+              onClick={async () => {
+                const r = await archiveRealJob(j.id, !j.archived)
+                setError(r.ok ? '归档状态已更新，客户和草稿不会删除' : errorText(r))
+                refresh()
+              }}
+            >
+              {j.archived ? '恢复归档批次' : '归档批次'}
+            </Button>
             <div className="my-2 flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -358,14 +394,20 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
               </Button>
               <Button
                 size="sm"
-                disabled={readOnly || busy || j.status === 'running' || !j.summary.pending}
+                disabled={readOnly || busy || Boolean(j.archived) || j.status === 'running' || !j.summary.pending}
                 onClick={() => void control(j, 'resume')}
               >
                 继续
               </Button>
               <Button
                 size="sm"
-                disabled={readOnly || busy || j.status === 'running' || !(j.summary.failed + j.summary.degraded)}
+                disabled={
+                  readOnly ||
+                  busy ||
+                  Boolean(j.archived) ||
+                  j.status === 'running' ||
+                  !(j.summary.failed + j.summary.degraded)
+                }
                 onClick={() => void control(j, 'retry-failed')}
               >
                 仅重试失败 / 降级项

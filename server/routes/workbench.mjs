@@ -4,6 +4,12 @@ export function workbenchRoutes({ workbench, respond, team }) {
   return [
     {
       method: 'POST',
+      path: /^\/v1\/workbench\/jobs\/([^/]+)\/archive$/,
+      handler: async (req, res, _url, params) =>
+        send(res, workbench.archiveJob(params[1], (await readBody(req))?.archived)),
+    },
+    {
+      method: 'POST',
       path: /^\/v1\/workbench\/companies\/([^/]+)\/assign$/,
       handler: async (req, res, _url, params) =>
         send(
@@ -44,7 +50,11 @@ export function workbenchRoutes({ workbench, respond, team }) {
       handler: async (req, res, _url, params) =>
         send(res, workbench.recordOutcome(decodeURIComponent(params[1]), await readBody(req))),
     },
-    { method: 'GET', path: '/v1/workbench/jobs', handler: (_req, res) => send(res, workbench.jobs()) },
+    {
+      method: 'GET',
+      path: '/v1/workbench/jobs',
+      handler: (_req, res, url) => send(res, workbench.jobs(Object.fromEntries(url.searchParams))),
+    },
     {
       method: 'POST',
       path: '/v1/workbench/jobs',

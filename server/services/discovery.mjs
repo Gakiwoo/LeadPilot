@@ -1,3 +1,4 @@
+import { pageRows } from '../core/pagination.mjs'
 import { randomUUID } from 'node:crypto'
 import { normalizeDomain, isDomain } from './batch.mjs'
 import { parseTargetUrl } from './fetch.mjs'
@@ -178,8 +179,8 @@ export function createDiscovery({
     return { ok: true }
   }
   function create(input) {
-    if (store.discoveryList().filter((j) => j.kind === 'company_search').length >= 100)
-      return bad('本机最多保留 100 个搜索任务，请先归档数据库再新建')
+    if (store.discoveryList().filter((j) => j.kind === 'company_search' && !j.archived).length >= 100)
+      return bad('最多保留 100 个有效搜索任务，请先归档不用的任务')
     const profile = input?.profileId ? store.workbenchGet(`profile:${input.profileId}`) : null
     if (
       input?.profileId &&
@@ -212,6 +213,7 @@ export function createDiscovery({
   function control(id, action) {
     const job = get(id)
     if (!job || job.kind !== 'company_search') return bad('搜索任务不存在')
+    if (job.archived) return bad('请先恢复归档搜索任务')
     if (action === 'pause') {
       if (job.status === 'running') {
         job.status = 'paused'
@@ -345,6 +347,7 @@ export function createDiscovery({
     const job = get(id)
     const candidate = job?.candidates?.find((c) => c.id === candidateId)
     if (!candidate) return bad('候选公司不存在')
+    if (job.archived) return bad('请先恢复归档任务')
     const lock = `${id}:${candidateId}`
     if (verifying.has(lock)) return bad('该官网正在核验，请稍后刷新')
     if (candidate.status === 'accepted') return bad('已入库客户请在客户列表中补资料')
@@ -383,6 +386,7 @@ export function createDiscovery({
     const job = get(id)
     const c = job?.candidates?.find((c) => c.id === candidateId)
     if (!c) return bad('候选公司不存在')
+    if (job.archived) return bad('请先恢复归档任务')
     if (c.status === 'accepted') return { ok: true, job: summary(job), alreadyAccepted: true }
     if (input.action === 'reject') {
       c.status = 'rejected'
@@ -448,6 +452,15 @@ export function createDiscovery({
   }
   return {
     create,
+    archiveJob(id, archived) {
+      const job = get(id)
+      if (!job || job.kind !== 'company_search' || typeof archived !== 'boolean') return bad('任务或归档参数不合法')
+      if (job.status === 'running' || busy.has(id) || [...verifying].some((key) => key.startsWith(`${id}:`)))
+        return bad('请先暂停并等待当前请求结束后再归档')
+      job.archived = archived
+      save(job)
+      return { ok: true }
+    },
     profiles,
     saveProfile,
     archiveProfile,
@@ -460,11 +473,14 @@ export function createDiscovery({
       dailyLimit,
       dailyAttempts: get(`search-budget:${new Date(now() + 8 * 3600000).toISOString().slice(0, 10)}`)?.attempts ?? 0,
     }),
-    list: () =>
-      store
+    list: (input) => {
+      const jobs = store
         .discoveryList()
-        .filter((j) => j.kind === 'company_search')
-        .map(summary),
+        .filter((j) => j.kind === 'company_search' && Boolean(j.archived) === (input?.archived === 'true'))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .map(summary)
+      return input ? pageRows(jobs, input, 'jobs') : jobs
+    },
     snapshot(id, page = 1) {
       const job = get(id)
       if (!job || job.kind !== 'company_search') return bad('搜索任务不存在')
@@ -474,14 +490,12 @@ export function createDiscovery({
         job: summary(job),
         page: pageNo,
         pageSize: 20,
-        candidates: job.candidates
-          .slice((pageNo - 1) * 20, pageNo * 20)
-          .map((c) => ({
-            ...c,
-            existingCustomer: store.companyGet(c.domain)
-              ? { status: store.companyGet(c.domain).status, companyName: store.companyGet(c.domain).companyName }
-              : null,
-          })),
+        candidates: job.candidates.slice((pageNo - 1) * 20, pageNo * 20).map((c) => ({
+          ...c,
+          existingCustomer: store.companyGet(c.domain)
+            ? { status: store.companyGet(c.domain).status, companyName: store.companyGet(c.domain).companyName }
+            : null,
+        })),
       }
     },
     close() {

@@ -1,3 +1,4 @@
+import { pageRows } from '../core/pagination.mjs'
 import { emailKey, emailBlocked } from '../core/email-policy.mjs'
 import { randomUUID } from 'node:crypto'
 import { normalizeDomain, isDomain } from './batch.mjs'
@@ -50,7 +51,7 @@ export function createWorkbench({
   const draftsFor = (domain) =>
     entities('draft')
       .filter((d) => d.domain === domain)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
   const nextAction = (rec) => {
     if (stopped(rec) || rec.status === 'bounced') return '停止跟进'
     if (rec.nextFollowAt && rec.nextFollowAt <= new Date(now() + 8 * 3600000).toISOString().slice(0, 10))
@@ -282,6 +283,7 @@ export function createWorkbench({
   function control(id, action) {
     const job = jobById(id)
     if (!job) return failure('批次不存在')
+    if (job.archived) return failure('请先恢复归档批次')
     if (action === 'pause') {
       if (job.status === 'running') {
         job.status = 'paused'
@@ -500,12 +502,21 @@ export function createWorkbench({
     step,
     editDraft,
     exportDrafts,
-    jobs: () => ({
-      ok: true,
-      jobs: entities('job')
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map(jobSummary),
-    }),
+    archiveJob(id, archived) {
+      const job = jobById(id)
+      if (!job || typeof archived !== 'boolean') return failure('批次或归档参数不合法')
+      if (job.status === 'running' || processing.has(id)) return failure('请先暂停并等待当前条目结束后再归档')
+      job.archived = archived
+      saveJob(job)
+      return { ok: true }
+    },
+    jobs: (input) => {
+      const jobs = entities('job')
+        .filter((j) => Boolean(j.archived) === (input?.archived === 'true'))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .map(jobSummary)
+      return input ? pageRows(jobs, input, 'jobs') : { ok: true, jobs }
+    },
     draftSummaries: () => ({
       ok: true,
       drafts: entities('draft')

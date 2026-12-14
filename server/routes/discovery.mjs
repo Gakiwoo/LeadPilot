@@ -2,6 +2,12 @@ export function discoveryRoutes({ discovery, respond }) {
   const { json, readBody } = respond
   const send = (res, result) => json(res, result.ok === false ? 400 : 200, result)
   return [
+    {
+      method: 'POST',
+      path: /^\/v1\/discovery\/jobs\/([^/]+)\/archive$/,
+      handler: async (req, res, _url, params) =>
+        send(res, discovery.archiveJob(params[1], (await readBody(req))?.archived)),
+    },
     { method: 'GET', path: '/v1/discovery/profiles', handler: (_req, res) => send(res, discovery.profiles()) },
     {
       method: 'POST',
@@ -18,7 +24,7 @@ export function discoveryRoutes({ discovery, respond }) {
     {
       method: 'GET',
       path: '/v1/discovery/jobs',
-      handler: (_req, res) => json(res, 200, { ok: true, jobs: discovery.list() }),
+      handler: (_req, res, url) => send(res, discovery.list(Object.fromEntries(url.searchParams))),
     },
     {
       method: 'POST',

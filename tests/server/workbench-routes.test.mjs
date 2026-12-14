@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { createApp } from '../../server/app.mjs'
 import { createMemoryStore } from '../../server/persistence/store.mjs'
@@ -24,23 +25,25 @@ function request(
       },
     })
     const headers = {}
-    const res = {
+    const res = Object.assign(new EventEmitter(), {
       status: 200,
       setHeader(key, value) {
         headers[key] = value
       },
       writeHead(status, extra = {}) {
         this.status = status
+        this.statusCode = status
         Object.assign(headers, extra)
       },
       end(content) {
         try {
+          this.emit('finish')
           resolve({ status: this.status, body: JSON.parse(content), headers })
         } catch (e) {
           reject(e)
         }
       },
-    }
+    })
     app.server.emit('request', req, res)
   })
 }
@@ -142,7 +145,11 @@ describe('real customer authenticated request flow', () => {
         ).status,
       ).toBe(200)
       expect((await request(app, '/v1/tasks', { token: members[1].token, body: {} })).status).toBe(403)
-      expect(store.auditList().some((e) => e.actor === 'edit')).toBe(true)
+      expect(store.auditList().some((e) => e.actor === 'edit' && e.outcome === 'completed' && e.status === 200)).toBe(
+        true,
+      )
+      expect((await request(app, '/v1/team/audit', { token: members[1].token })).status).toBe(403)
+      expect((await request(app, '/v1/team/audit')).body.items.length).toBeGreaterThan(0)
     } finally {
       app.workbench.close()
       app.discovery.close()
