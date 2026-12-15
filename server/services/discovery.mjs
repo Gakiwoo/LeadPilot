@@ -1,4 +1,3 @@
-import { pageRows } from '../core/pagination.mjs'
 import { randomUUID } from 'node:crypto'
 import { normalizeDomain, isDomain } from './batch.mjs'
 import { parseTargetUrl } from './fetch.mjs'
@@ -120,7 +119,7 @@ export function createDiscovery({
     }
   }
   // Never replay an uncertain paid request after a crash. Its reserved attempt stays consumed.
-  for (const job of store.discoveryList().filter((j) => j.kind === 'company_search' && j.status === 'running')) {
+  for (const job of store.discoveryJobs.runningJobs()) {
     job.status = 'paused'
     job.error = '服务重启，已保留游标；上次未完成请求可能已计费，继续将占用新的一次预算'
     save(job)
@@ -179,7 +178,7 @@ export function createDiscovery({
     return { ok: true }
   }
   function create(input) {
-    if (store.discoveryList().filter((j) => j.kind === 'company_search' && !j.archived).length >= 100)
+    if (store.discoveryJobs.activeCount() >= 100)
       return bad('最多保留 100 个有效搜索任务，请先归档不用的任务')
     const profile = input?.profileId ? store.workbenchGet(`profile:${input.profileId}`) : null
     if (
@@ -474,12 +473,9 @@ export function createDiscovery({
       dailyAttempts: get(`search-budget:${new Date(now() + 8 * 3600000).toISOString().slice(0, 10)}`)?.attempts ?? 0,
     }),
     list: (input) => {
-      const jobs = store
-        .discoveryList()
-        .filter((j) => j.kind === 'company_search' && Boolean(j.archived) === (input?.archived === 'true'))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-        .map(summary)
-      return input ? pageRows(jobs, input, 'jobs') : jobs
+      const result = store.discoveryJobs.jobList(input)
+      const jobs = result.jobs.map(summary)
+      return input ? { ...result, jobs } : jobs
     },
     snapshot(id, page = 1) {
       const job = get(id)
@@ -502,7 +498,7 @@ export function createDiscovery({
       closed = true
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
-      for (const job of store.discoveryList().filter((j) => j.kind === 'company_search' && j.status === 'running')) {
+      for (const job of store.discoveryJobs.runningJobs()) {
         job.status = 'paused'
         save(job)
       }

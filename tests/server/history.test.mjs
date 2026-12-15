@@ -154,3 +154,74 @@ it.each(['sqlite', 'memory', 'json'])(
     }
   },
 )
+
+it.each(['sqlite', 'memory', 'json'])('%s pages discovery history and recovers only running searches', (mode) => {
+  const dir = mkdtempSync(join(tmpdir(), 'leadpilot-search-history-'))
+  const dbPath = join(dir, 'store')
+  try {
+    if (mode === 'sqlite') {
+      const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+      const old = new DatabaseSync(dbPath)
+      old.exec(
+        'CREATE TABLE discoveries(id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at INTEGER NOT NULL); PRAGMA user_version=1',
+      )
+      old
+        .prepare('INSERT INTO discoveries VALUES(?,?,0)')
+        .run('budget', JSON.stringify({ kind: 'search_budget', attempts: 3 }))
+      old
+        .prepare('INSERT INTO discoveries VALUES(?,?,0)')
+        .run(
+          'old',
+          JSON.stringify({
+            id: 'old',
+            kind: 'company_search',
+            candidates: [],
+            status: 'running',
+            attempts: 2,
+            createdAt: '2024',
+          }),
+        )
+      old.close()
+    }
+    const store = createStore({ mode, dbPath })
+    try {
+      if (mode !== 'sqlite')
+        store.discoveryUpsert('old', {
+          id: 'old',
+          kind: 'company_search',
+          candidates: [],
+          status: 'running',
+          attempts: 2,
+          createdAt: '2024',
+        })
+      for (let i = 0; i < 52; i++) {
+        const id = String(i).padStart(2, '0')
+        store.discoveryUpsert(id, {
+          id,
+          kind: 'company_search',
+          status: 'paused',
+          candidates: [],
+          archived: true,
+          createdAt: '2026',
+        })
+      }
+      store.discoveryList = () => {
+        throw new Error('unexpected full discovery scan')
+      }
+      const d = createDiscovery({ store, autoRun: false, provider: { health: () => ({ configured: true }) } })
+      expect(d.list().map((j) => j.id)).toEqual(['old'])
+      expect(store.discoveryGet('old')).toMatchObject({ status: 'paused', attempts: 2 })
+      const pages = [1, 2, 3].flatMap((page) => d.list({ page, archived: 'true' }).jobs.map((j) => j.id))
+      expect(pages).toEqual(Array.from({ length: 52 }, (_, i) => String(51 - i).padStart(2, '0')))
+      expect(d.list({ page: 4, archived: 'true' })).toMatchObject({ total: 52, jobs: [] })
+      expect(d.archiveJob('01', false).ok).toBe(true)
+      expect(store.discoveryJobs.activeCount()).toBe(2)
+      expect(d.create(config).ok).toBe(true)
+      d.close()
+    } finally {
+      store.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
