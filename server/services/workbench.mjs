@@ -1,4 +1,3 @@
-import { pageRows } from '../core/pagination.mjs'
 import { emailKey, emailBlocked } from '../core/email-policy.mjs'
 import { randomUUID } from 'node:crypto'
 import { normalizeDomain, isDomain } from './batch.mjs'
@@ -42,7 +41,7 @@ export function createWorkbench({
       ]),
     ),
   })
-  for (const job of entities('job').filter((j) => j.status === 'running')) {
+  for (const job of store.runningJobs()) {
     job.status = 'paused'
     job.items = job.items.map((i) => (i.status === 'running' ? { ...i, status: 'pending', uncertain: true } : i))
     job.note = '服务重启，保留当前条目及请求标识；请继续或核对已保存结果'
@@ -517,11 +516,8 @@ export function createWorkbench({
       return { ok: true }
     },
     jobs: (input) => {
-      const jobs = entities('job')
-        .filter((j) => Boolean(j.archived) === (input?.archived === 'true'))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-        .map(jobSummary)
-      return input ? pageRows(jobs, input, 'jobs') : { ok: true, jobs }
+      const result = store.jobList(input)
+      return { ...result, jobs: result.jobs.map(jobSummary) }
     },
     getDraft(id) {
       const draft = draftById(id)
@@ -544,7 +540,7 @@ export function createWorkbench({
       closed = true
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
-      for (const job of entities('job').filter((j) => j.status === 'running')) {
+      for (const job of store.runningJobs()) {
         job.status = 'paused'
         job.items = job.items.map((i) => (i.status === 'running' ? { ...i, status: 'pending', uncertain: true } : i))
         saveJob(job)

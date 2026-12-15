@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createMemoryStore } from '../../server/persistence/store.mjs'
+import { createMemoryStore, createStore } from '../../server/persistence/store.mjs'
 import { createDiscovery } from '../../server/services/discovery.mjs'
 import { createWorkbench } from '../../server/services/workbench.mjs'
 import { createBatchPipeline } from '../../server/services/batch.mjs'
@@ -99,3 +102,55 @@ it('pages and filters draft summaries without sending bodies or all versions', (
   expect(w.getDraft('061').draft.body).toBe('private body')
   expect(w.getDraft('missing').ok).toBe(false)
 })
+
+it.each(['sqlite', 'memory', 'json'])(
+  '%s resumes running jobs and pages archived history without a full workbench read',
+  (mode) => {
+    const dir = mkdtempSync(join(tmpdir(), 'leadpilot-job-history-'))
+    const store = createStore({ mode, dbPath: join(dir, 'store') })
+    try {
+      expect(store.mode).toBe(mode)
+      for (let i = 0; i < 28; i++) {
+        const id = String(i).padStart(2, '0')
+        store.workbenchUpsert('job:' + id, {
+          kind: 'job',
+          id,
+          createdAt: '2026-12-15',
+          archived: true,
+          status: 'paused',
+          items: [{ status: 'succeeded' }],
+        })
+      }
+      store.workbenchUpsert('job:legacy', {
+        kind: 'job',
+        id: 'legacy',
+        status: 'running',
+        createdAt: '2025-01-01',
+        items: [{ status: 'running' }],
+      })
+      store.workbenchUpsert('draft:keep', { kind: 'draft', status: 'running', body: 'private' })
+      store.workbenchList = () => {
+        throw new Error('unexpected full workbench read')
+      }
+      const w = createWorkbench({ store, autoRun: false })
+      expect(w.jobs().jobs[0]).toMatchObject({
+        id: 'legacy',
+        status: 'paused',
+        items: [{ status: 'pending', uncertain: true }],
+      })
+      expect(w.jobs({ archived: 'true', page: 2 })).toMatchObject({
+        total: 28,
+        page: 2,
+        jobs: ['02', '01', '00'].map((id) => ({ id, summary: { succeeded: 1 } })),
+      })
+      expect(w.archiveJob('03', false)).toEqual({ ok: true })
+      expect(w.jobs({}).total).toBe(2)
+      expect(w.jobs({ archived: 'true', page: 3 })).toMatchObject({ total: 27, jobs: [] })
+      w.close()
+      expect(store.workbenchGet('draft:keep').status).toBe('running')
+    } finally {
+      store.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+)

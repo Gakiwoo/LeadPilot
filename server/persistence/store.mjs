@@ -8,6 +8,7 @@
  *  - json  ：node:sqlite 不可用时的文件兜底，原子 rename 写入
  *  - memory：仅测试用，重启即丢
  */
+import { jobReader, sqliteJobReader } from './workbench-jobs.mjs'
 import { draftReader, sqliteDraftReader } from './draft-pages.mjs'
 import { validateJsonState } from './schema.mjs'
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
@@ -116,6 +117,7 @@ export function createMemoryStore(opts = {}) {
     workbenchGet(id) { return clone(workbench.get(id) ?? null) },
     discoveryList() { return [...discoveries.values()].map(clone) },
     workbenchList() { return [...workbench.values()].map(clone) },
+    ...jobReader(() => workbench.values()),
     ...draftReader(() => workbench.values()),
     mode: 'memory',
     dbPath: null,
@@ -288,6 +290,7 @@ function createSqliteStore(opts) {
     workbenchGet(id) { const row = q.workbenchGet.get(id); return row ? parse(row) : null },
     discoveryList() { return q.discoveryList.all().map(parse).filter(Boolean) },
     workbenchList() { return q.workbenchList.all().map(parse).filter(Boolean) },
+    ...sqliteJobReader(db),
     ...sqliteDraftReader(db),
     mode: 'sqlite',
     dbPath: abs,
@@ -357,6 +360,7 @@ function createJsonStore(opts) {
     workbenchGet(id) { return clone(state.workbench[id] ?? null) },
     discoveryList() { return Object.values(state.discoveries).map(clone) },
     workbenchList() { return Object.values(state.workbench).map(clone) },
+    ...jobReader(() => Object.values(state.workbench)),
     ...draftReader(() => Object.values(state.workbench)),
     mode: 'json',
     dbPath: abs,
