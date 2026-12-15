@@ -29,6 +29,7 @@ export function workbenchRoutes({ workbench, respond, team }) {
             await readBody(req),
             req.principal,
             team.info(req.principal).members,
+            { drafts: false },
           ),
         ),
     },
@@ -53,7 +54,7 @@ export function workbenchRoutes({ workbench, respond, team }) {
       method: 'POST',
       path: /^\/v1\/workbench\/companies\/([^/]+)$/,
       handler: async (req, res, _url, params) =>
-        send(res, workbench.updateCompany(decodeURIComponent(params[1]), await readBody(req))),
+        send(res, workbench.updateCompany(decodeURIComponent(params[1]), await readBody(req), { drafts: false })),
     },
     {
       method: 'POST',

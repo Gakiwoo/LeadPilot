@@ -1,5 +1,10 @@
-export function pageRows(rows, input = {}, key = 'items') {
-  const page = Math.max(1, Math.min(100000, Math.trunc(Number(input.page) || 1)))
+export function pageBounds(requested) {
+  const page = Math.max(1, Math.min(100000, Math.trunc(Number(requested) || 1)))
   const pageSize = 25
-  return { ok: true, [key]: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize }
+  return { page, pageSize, offset: (page - 1) * pageSize }
+}
+
+export function pageRows(rows, input = {}, key = 'items') {
+  const { page, pageSize, offset } = pageBounds(input.page)
+  return { ok: true, [key]: rows.slice(offset, offset + pageSize), total: rows.length, page, pageSize }
 }

@@ -113,6 +113,7 @@ export function createWorkbench({
   function company(domain, options = {}) {
     const rec = read(domain)
     if (!rec) return failure('客户不存在')
+    const drafts = options.drafts === false ? null : draftsFor(rec.domain)
     return {
       ok: true,
       company: {
@@ -121,12 +122,12 @@ export function createWorkbench({
         crmRevision: rec.crmRevision ?? 0,
         scoreCard: customerEvidence(rec),
         nextAction: nextAction(rec),
-        draftCount: draftsFor(rec.domain).length,
-        drafts: options.drafts === false ? [] : draftsFor(rec.domain),
+        draftCount: drafts?.length ?? store.draftCount(rec.domain),
+        drafts: drafts ?? [],
       },
     }
   }
-  function updateCompany(domain, input = {}) {
+  function updateCompany(domain, input = {}, options = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('请求内容必须为对象')
     const rec = read(domain)
     if (!rec) return failure('客户不存在')
@@ -167,7 +168,7 @@ export function createWorkbench({
       }
     }
     store.companyUpsert(rec.domain, { ...rec, ...patch, crmRevision: (rec.crmRevision ?? 0) + 1, updatedAt: stamp() })
-    return company(rec.domain)
+    return company(rec.domain, options)
   }
   function recordOutcome(domain, input = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return failure('请求内容必须为对象')
@@ -447,7 +448,7 @@ export function createWorkbench({
     return result
   }
   return {
-    assignOwner(domain, input, actor, members = []) {
+    assignOwner(domain, input, actor, members = [], options = {}) {
       const rec = read(domain)
       if (!rec || !input || typeof input.ownerId !== 'string' || !actor || actor.role === 'viewer')
         return failure('客户、成员或权限不合法')
@@ -466,7 +467,7 @@ export function createWorkbench({
           { from: rec.ownerId ?? '', to: input.ownerId, actor: actor.id, at: stamp() },
         ].slice(-200),
       })
-      return company(rec.domain)
+      return company(rec.domain, options)
     },
     async verifyEmail(domain) {
       const rec = read(domain)
@@ -531,23 +532,7 @@ export function createWorkbench({
         .toLowerCase()
         .trim()
       const domain = input.domain ? normalizeDomain(String(input.domain)) : ''
-      const drafts = entities('draft')
-        .filter(
-          (d) =>
-            (!domain || d.domain === domain) &&
-            (!query || `${d.domain} ${d.to} ${d.subject}`.toLowerCase().includes(query)),
-        )
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
-        .map(({ id, domain, to, subject, version, updatedAt, draftSource }) => ({
-          id,
-          domain,
-          to,
-          subject,
-          version,
-          updatedAt,
-          draftSource,
-        }))
-      return pageRows(drafts, input, 'drafts')
+      return store.draftPage({ query, domain, page: input.page })
     },
     drafts: (domain) => ({
       ok: true,

@@ -176,4 +176,4 @@ npm run check:bundle
 
 详细接口定义见 `server/routes/`，设计决策见 [ARCHITECTURE.md](docs/ARCHITECTURE.md)，剩余工作见 [DEVELOPMENT-TASKS.md](docs/DEVELOPMENT-TASKS.md)。
 
-草稿摘要接口支持 `GET /v1/workbench/drafts?page=1&domain=example.com&query=offer`，按更新时间及 ID 稳定排序；`GET /v1/workbench/drafts/:id` 按需读取完整正文与历史。分页限制响应大小，底层实体存储仍有全表读取，尚未进行超大规模数据压测。
+草稿摘要接口支持 `GET /v1/workbench/drafts?page=1&domain=example.com&query=offer`，按更新时间及 ID 稳定排序；`GET /v1/workbench/drafts/:id` 按需读取完整正文与历史。SQLite 使用索引按客户域名和更新时间分页，客户详情在数据库内统计草稿数量。关键词按字面子串匹配，可能扫描筛选范围内的摘要。JSON 和内存模式在进程内筛选。
