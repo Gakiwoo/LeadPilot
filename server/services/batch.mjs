@@ -841,7 +841,6 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
    */
   async function generateDrafts(payload = {}) {
     const cfg = CFG.generateDrafts
-    const all = companies()
     // B8：超限必须显式拒绝，绝不静默截断后让调用方误以为整批都处理了
     const requestedSize = Number(payload.batchSize ?? cfg.batchSizeDefault)
     if (!Number.isFinite(requestedSize) || requestedSize < 1 || requestedSize > cfg.batchSizeMax) {
@@ -853,9 +852,9 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
       if (payload.domains.length > cfg.batchSizeMax) {
         return { ok: false, code: 'E4014', reason: `单次最多 ${cfg.batchSizeMax} 家，请分批` }
       }
-      selected = payload.domains.map(normalizeDomain).map((d) => all.find((c) => c.domain === d)).filter(Boolean)
+      selected = payload.domains.map(normalizeDomain).map((domain) => store.companyGet(domain)).filter(Boolean)
     } else {
-      selected = all.filter(c => !c.generationAttemptedAt).slice(0, size)
+      selected = companies().filter(c => !c.generationAttemptedAt).slice(0, size)
     }
     if (!selected.length) {
       return { ok: false, code: 'E4014', reason: '客户库为空或指定域名不存在；先调用 POST /v1/import/companies 导入线索' }
@@ -866,7 +865,8 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
     for (const rec of selected) {
       const domain = normalizeDomain(rec.domain)
       store.companyUpsert(domain, { ...store.companyGet(domain), generationAttemptedAt: iso(now()) })
-      const existingDraft = store.workbenchList().find(d => d.kind === 'draft' && d.generationRef === `${id}:${domain}:email`)
+      const generationRef = `${id}:${domain}:email`
+      const existingDraft = store.draftByGenerationRef(generationRef)
       if (existingDraft) {
         items.push({ domain, companyName: rec.companyName, to: existingDraft.to, grade: rec.contactGrade ?? 'C', gradeSource: rec.gradeSource, productHint: rec.productHint, anchor: existingDraft.anchor, bucket: 'succeeded', draftId: existingDraft.id, draftSource: existingDraft.draftSource, subject: existingDraft.subject, body: existingDraft.body, codes: [], reason: '', note: '恢复已保存草稿，未重复调用模型' })
         continue
@@ -924,7 +924,7 @@ export function createBatchPipeline({ store, gateway, fetcher = createFetcher(),
           kind: 'draft', id: draftId, domain, to, grade, anchor,
           sourceSnapshot: { url: rec.sourceUrl, fetchedAt: rec.fetchedAt, hash: rec.sourceHash ?? null },
           subject: String(r.subject), body: String(r.body), draftSource: 'provider',
-          generationRef: `${id}:${domain}:email`, version: 1, createdAt, updatedAt: createdAt,
+          generationRef, version: 1, createdAt, updatedAt: createdAt,
           validationErrors: validateEmailDraft({ subject: r.subject, body: r.body }).errors,
           versions: [{ version: 1, subject: String(r.subject), body: String(r.body), at: createdAt, reason: '模型生成' }], exports: [],
         })

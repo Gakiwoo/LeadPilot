@@ -6,6 +6,12 @@ const descending = (a, b) => (a === b ? 0 : a > b ? -1 : 1)
 
 export function draftReader(values) {
   return {
+    draftByGenerationRef(ref) {
+      for (const row of values()) {
+        if (row.kind === 'draft' && row.generationRef === ref) return structuredClone(row)
+      }
+      return null
+    },
     draftCount(domain) {
       let count = 0
       for (const row of values()) if (row.kind === 'draft' && row.domain === domain) count++
@@ -48,9 +54,18 @@ export function sqliteDraftReader(db) {
       rows: db.prepare(`SELECT ${select} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`),
     }
   }
+  const ref = field('generationRef')
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_draft_generation_ref ON workbench (${ref}, updated_at DESC)
+    WHERE ${kind} AND ${ref} IS NOT NULL`)
+  const generation = db.prepare(`SELECT payload FROM workbench WHERE ${kind} AND ${ref} = ?
+    ORDER BY updated_at DESC LIMIT 1`)
   const global = [statements(false, false), statements(false, true)]
   const customer = [statements(true, false), statements(true, true)]
   return {
+    draftByGenerationRef(ref) {
+      const row = generation.get(ref)
+      return row ? JSON.parse(row.payload) : null
+    },
     draftCount: (domain) => customer[0].count.get(domain).total,
     draftPage({ domain, query, page: requested }) {
       const { page, pageSize, offset } = pageBounds(requested)

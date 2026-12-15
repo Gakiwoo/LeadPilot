@@ -138,12 +138,15 @@ describe('real customer workbench', () => {
     expect(calls).toHaveLength(3)
   })
   it('reuses an already saved generation result for the same request reference', async () => {
-    const { batch, w, calls } = setup()
+    const { store, batch, calls } = setup()
+    store.companyList = store.workbenchList = () => {
+      throw new Error('unexpected full list read')
+    }
     const a = await batch.generateDrafts({ domains: ['c0.example'], batchId: 'stable-request' })
     const b = await batch.generateDrafts({ domains: ['c0.example'], batchId: 'stable-request' })
     expect(a.items[0].draftId).toBe(b.items[0].draftId)
     expect(calls).toHaveLength(1)
-    expect(w.drafts().drafts).toHaveLength(1)
+    expect(store.draftCount('c0.example')).toBe(1)
   })
   it('recovers a saved draft after a crash before the running item was committed without paying twice', async () => {
     const { store, batch, w, make, calls } = setup()

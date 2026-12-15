@@ -20,6 +20,14 @@ it.each(['memory', 'json', 'sqlite'])('%s pages tied timestamps and searches lit
   const store = createStore({ mode, dbPath: join(dir, 'store') })
   try {
     expect(store.mode).toBe(mode)
+    const ref = 'req:b.example:email'
+    store.workbenchUpsert('job:retry', { kind: 'job', generationRef: ref })
+    expect(store.draftByGenerationRef(ref)).toBeNull()
+    store.workbenchUpsert('draft:065', { ...draft(65), domain: 'extra.example', generationRef: ref })
+    const recovered = store.draftByGenerationRef(ref)
+    expect(recovered.body).toBe('private')
+    recovered.subject = 'edited outside store'
+    expect(store.draftByGenerationRef(ref).subject).toBe(draft(65).subject)
     for (let i = 0; i < 63; i++) store.workbenchUpsert('draft:' + draft(i).id, draft(i))
     store.workbenchUpsert('job:1', { kind: 'job', domain: 'one.example' })
     const args = { domain: 'one.example', query: 'über 50%_', page: 2 }
