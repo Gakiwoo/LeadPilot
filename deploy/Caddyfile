@@ -1,0 +1,12 @@
+{$LEADPILOT_DOMAIN} {
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy same-origin
+    header X-Frame-Options DENY
+    handle_path /api/* {
+        reverse_proxy api:5181
+    }
+    handle {
+        root * /srv
+        file_server
+    }
+}

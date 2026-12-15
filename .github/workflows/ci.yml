@@ -97,3 +97,30 @@ jobs:
       # AC-03：真实杀进程 → 直读 SQLite → 同库重启 → 恢复值与落盘值逐项比对 → 断点续跑
       - name: "AC-03 process restart and cursor resume"
         run: bash scripts/verify-restart.sh
+
+  team-https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Verify team website over TLS
+        run: |
+          set -eu
+          umask 077
+          member=$(openssl rand -hex 32)
+          cat > .env.team <<CONFIG
+          LEADPILOT_DOMAIN=localhost
+          LEADPILOT_API_TOKEN=$(openssl rand -hex 32)
+          LEADPILOT_TEAM_MEMBERS='[{"id":"smoke","name":"Smoke","role":"editor","token":"$member"}]'
+          CONFIG
+          docker compose --env-file .env.team up -d --build
+          for attempt in {1..30}; do
+            if docker compose --env-file .env.team cp web:/data/caddy/pki/authorities/local/root.crt /tmp/leadpilot-ca.crt; then break; fi
+            sleep 2
+          done
+          request() { curl --cacert /tmp/leadpilot-ca.crt -sS "$@"; }
+          request --retry 10 --retry-all-errors -f https://localhost/ | grep -q LeadPilot
+          for path in health v1/team; do
+            test "$(request -o /dev/null -w '%{http_code}' https://localhost/api/$path)" = 401
+            request -f -H "Authorization: Bearer $member" https://localhost/api/$path > /dev/null
+          done

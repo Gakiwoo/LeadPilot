@@ -1,0 +1,39 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: web
+    environment:
+      LEADPILOT_DOMAIN: ${LEADPILOT_DOMAIN:?set a public hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      - api
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: api
+    env_file: .env.team
+    environment:
+      LEADPILOT_HOST: 0.0.0.0
+      LEADPILOT_PORT: "5181"
+      LEADPILOT_STORE: sqlite
+      LEADPILOT_DB_PATH: /app/data/leadpilot.db
+      LEADPILOT_CORS: https://${LEADPILOT_DOMAIN}
+      LEADPILOT_PRIVATE_HEALTH: "1"
+      LEADPILOT_API_TOKEN: ${LEADPILOT_API_TOKEN:?set the administrator token}
+      LEADPILOT_TEAM_MEMBERS: ${LEADPILOT_TEAM_MEMBERS:?set the team members JSON}
+    volumes:
+      - customer_data:/app/data
+    restart: unless-stopped
+volumes:
+  customer_data:
+  certificates:
+  caddy_config:

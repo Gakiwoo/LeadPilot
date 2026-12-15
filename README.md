@@ -69,6 +69,25 @@ npm run dev
 
 未配置外部服务时，可以先导入名单、查看已有资料和体验降级流程。搜索与模型不可用会明确显示，不会生成虚构公司、邮箱或模型正文。开发环境的演示功能使用独立入口，不混入真实客户档案；生产 CRM 默认不包含演示界面。
 
+### 团队 HTTPS 入口
+
+在一台安装 Docker Compose 的服务器上部署。将已有域名的 DNS 指向该服务器，允许 TCP 80、443 入站。Caddy 提供网页、签发并续期证书，并把同源的 `/api/` 请求转发给服务端。静态页面可公开打开，客户数据和健康详情需要有效成员令牌。
+
+在项目根目录新建权限为 600 的 `.env.team`，按下列格式填写。分别用 `openssl rand -hex 32` 生成独立的管理员和成员令牌，替换全部占位文字。搜索 Key、模型 Key 与模型版本也写入这个文件。
+
+```dotenv
+LEADPILOT_DOMAIN=leads.example.com
+LEADPILOT_API_TOKEN=<独立管理员令牌>
+LEADPILOT_TEAM_MEMBERS='[{"id":"sales01","name":"销售一组","role":"editor","token":"<独立销售成员令牌>"}]'
+```
+
+```bash
+docker compose --env-file .env.team up -d --build
+docker compose --env-file .env.team ps
+```
+
+销售用浏览器打开自己的 HTTPS 域名，在配置面板输入个人令牌。部署后确认匿名访问 `/api/v1/team` 和 `/api/health` 返回 401，有效成员访问返回 200。数据库与证书分别保存在命名卷中，更新服务时保留这些卷。备份和恢复操作应针对容器内的数据库路径执行。
+
 ### 配置搜索与模型
 
 参照 [.env.example](.env.example) 设置服务端环境变量。**服务不会自动加载 `.env` 文件**；使用 shell 导出变量，或由进程管理器注入。配置后重启服务。

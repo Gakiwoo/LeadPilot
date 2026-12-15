@@ -115,7 +115,8 @@ export function createApp(opts = {}) {
 
       // /health 供探活与前端启动探测，其余 /v1/* 全部要求鉴权（配置了 token 或对外监听时）
       req.principal = team.identify(req)
-      if (!(method === 'GET' && path === '/health') && !req.principal) {
+      const publicHealth = method === 'GET' && path === '/health' && process.env.LEADPILOT_PRIVATE_HEALTH !== '1'
+      if (!publicHealth && !req.principal) {
         const proxied = !sec.token && security.looksProxied(req)
         return fail(res, 401, 'E6009', '访问令牌缺失或无效',
           proxied
