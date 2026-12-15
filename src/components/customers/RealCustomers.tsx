@@ -39,11 +39,15 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
   const [jobTotal, setJobTotal] = useState(0)
   const [archived, setArchived] = useState(false)
   const [jobs, setJobs] = useState<RealJob[]>([])
+  const [draftPage, setDraftPage] = useState(1)
+  const [draftTotal, setDraftTotal] = useState(0)
+  const [draftQuery, setDraftQuery] = useState('')
   const [drafts, setDrafts] = useState<SavedDraftSummary[]>([])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<string[]>([])
+  const [focusedDraft, setFocusedDraft] = useState('')
   const [domain, setDomain] = useState('')
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
@@ -57,7 +61,7 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
       listRealCustomers(query, status, page),
       getRealMetrics(),
       listRealJobs(jobPage, archived),
-      listSavedDrafts(),
+      listSavedDrafts(draftPage, '', draftQuery),
     ]).then(([r, m, j, d]) => {
       if (!live) return
       if (!r.ok) {
@@ -70,11 +74,12 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
       setJobs(j.jobs ?? [])
       setJobTotal(j.total ?? 0)
       setDrafts(d.drafts ?? [])
+      setDraftTotal(d.total ?? 0)
     })
     return () => {
       live = false
     }
-  }, [query, status, page, revision, jobPage, archived])
+  }, [query, status, page, revision, jobPage, archived, draftPage, draftQuery])
   const running = jobs.some((j) => j.status === 'running')
   useEffect(() => {
     if (!running) return
@@ -287,7 +292,10 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
                 <td className="p-3">
                   <button
                     className="text-left font-medium text-brand-700 underline"
-                    onClick={() => setDomain(c.domain)}
+                    onClick={() => {
+                      setFocusedDraft('')
+                      setDomain(c.domain)
+                    }}
                   >
                     {c.companyName}
                   </button>
@@ -306,7 +314,13 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
                 <td className="p-3">{LABEL[c.status] ?? c.status}</td>
                 <td className="p-3">{c.nextFollowAt || '—'}</td>
                 <td className="p-3">
-                  <Button size="sm" onClick={() => setDomain(c.domain)}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setFocusedDraft('')
+                      setDomain(c.domain)
+                    }}
+                  >
                     {c.nextAction}
                   </Button>
                 </td>
@@ -334,6 +348,7 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
       {domain && (
         <CustomerDetail
           key={domain}
+          focusedDraft={focusedDraft}
           domain={domain}
           revision={revision}
           onClose={() => setDomain('')}
@@ -429,13 +444,40 @@ export default function RealCustomers({ mode = 'customers' }: { mode?: 'customer
             title="服务端草稿库"
             desc="草稿与版本保存在服务端，可跨页面和刷新继续查看；点击客户打开编辑与导出"
           />
+          <input
+            className="lp-input w-full"
+            value={draftQuery}
+            onChange={(e) => {
+              setDraftQuery(e.target.value)
+              setDraftPage(1)
+            }}
+            placeholder="搜索草稿主题、域名或收件人"
+            aria-label="搜索草稿库"
+          />
+          <div className="flex gap-2 text-xs">
+            <Button size="sm" disabled={draftPage <= 1} onClick={() => setDraftPage((p) => p - 1)}>
+              上一页
+            </Button>
+            <span>
+              {draftPage}/{Math.max(1, Math.ceil(draftTotal / 25))} · {draftTotal} 份草稿
+            </span>
+            <Button size="sm" disabled={draftPage * 25 >= draftTotal} onClick={() => setDraftPage((p) => p + 1)}>
+              下一页
+            </Button>
+          </div>
           {drafts.length ? (
             drafts.map((d) => (
               <div key={d.id} className="flex flex-wrap items-center gap-2 border-t border-line py-2 text-xs">
                 <span>
                   {d.domain} · {d.to} · {d.subject} · 第 {d.version} 版
                 </span>
-                <Button size="sm" onClick={() => setDomain(d.domain)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setFocusedDraft(d.id)
+                    setDomain(d.domain)
+                  }}
+                >
                   查看 / 编辑 / 导出
                 </Button>
               </div>

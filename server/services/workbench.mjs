@@ -110,7 +110,7 @@ export function createWorkbench({
     )
     return { ok: true, total: all.length, page, pageSize: 25, companies: all.slice((page - 1) * 25, page * 25) }
   }
-  function company(domain) {
+  function company(domain, options = {}) {
     const rec = read(domain)
     if (!rec) return failure('客户不存在')
     return {
@@ -121,7 +121,8 @@ export function createWorkbench({
         crmRevision: rec.crmRevision ?? 0,
         scoreCard: customerEvidence(rec),
         nextAction: nextAction(rec),
-        drafts: draftsFor(rec.domain),
+        draftCount: draftsFor(rec.domain).length,
+        drafts: options.drafts === false ? [] : draftsFor(rec.domain),
       },
     }
   }
@@ -521,10 +522,22 @@ export function createWorkbench({
         .map(jobSummary)
       return input ? pageRows(jobs, input, 'jobs') : { ok: true, jobs }
     },
-    draftSummaries: () => ({
-      ok: true,
-      drafts: entities('draft')
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    getDraft(id) {
+      const draft = draftById(id)
+      return draft ? { ok: true, draft } : failure('草稿不存在')
+    },
+    draftSummaries(input = {}) {
+      const query = String(input.query ?? '')
+        .toLowerCase()
+        .trim()
+      const domain = input.domain ? normalizeDomain(String(input.domain)) : ''
+      const drafts = entities('draft')
+        .filter(
+          (d) =>
+            (!domain || d.domain === domain) &&
+            (!query || `${d.domain} ${d.to} ${d.subject}`.toLowerCase().includes(query)),
+        )
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
         .map(({ id, domain, to, subject, version, updatedAt, draftSource }) => ({
           id,
           domain,
@@ -533,8 +546,9 @@ export function createWorkbench({
           version,
           updatedAt,
           draftSource,
-        })),
-    }),
+        }))
+      return pageRows(drafts, input, 'drafts')
+    },
     drafts: (domain) => ({
       ok: true,
       drafts: domain

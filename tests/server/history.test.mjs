@@ -69,3 +69,33 @@ it('filters audit records without exposing ordinary gateway entries', () => {
   expect(team.queryAudit({ actor: 'other' }).items).toEqual([])
   expect(JSON.stringify(team.queryAudit())).not.toContain('must not be returned')
 })
+
+it('pages and filters draft summaries without sending bodies or all versions', () => {
+  const store = createMemoryStore()
+  const batch = createBatchPipeline({ store })
+  const w = createWorkbench({ store, batch, autoRun: false })
+  for (let i = 0; i < 63; i++)
+    store.workbenchUpsert(`draft:${String(i).padStart(3, '0')}`, {
+      kind: 'draft',
+      id: String(i).padStart(3, '0'),
+      domain: i < 40 ? 'a.example' : 'b.example',
+      to: `buyer${i}@example.com`,
+      subject: `Offer ${i}`,
+      body: 'private body',
+      versions: [{ body: 'old private body' }],
+      version: 1,
+      updatedAt: '2026-12-15',
+      createdAt: '2026-12-15',
+    })
+  const first = w.draftSummaries({ page: 1 })
+  const second = w.draftSummaries({ page: 2 })
+  expect(first.total).toBe(63)
+  expect(first.drafts).toHaveLength(25)
+  expect(new Set([...first.drafts, ...second.drafts].map((d) => d.id)).size).toBe(50)
+  expect(JSON.stringify(first)).not.toContain('private body')
+  expect(w.draftSummaries({ domain: 'b.example' }).total).toBe(23)
+  expect(w.draftSummaries({ query: 'buyer61@' }).drafts[0].id).toBe('061')
+  expect(w.draftSummaries({ page: 4 }).drafts).toHaveLength(0)
+  expect(w.getDraft('061').draft.body).toBe('private body')
+  expect(w.getDraft('missing').ok).toBe(false)
+})

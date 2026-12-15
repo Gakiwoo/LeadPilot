@@ -1,7 +1,17 @@
 export function workbenchRoutes({ workbench, respond, team }) {
   const { json, readBody } = respond
-  const send = (res, result) => json(res, result.ok === false ? 400 : 200, result)
+  const send = (res, result) =>
+    json(
+      res,
+      result.ok === false ? 400 : 200,
+      result.company ? { ...result, company: { ...result.company, drafts: [] } } : result,
+    )
   return [
+    {
+      method: 'GET',
+      path: /^\/v1\/workbench\/drafts\/([^/]+)$/,
+      handler: (_req, res, _url, params) => send(res, workbench.getDraft(params[1])),
+    },
     {
       method: 'POST',
       path: /^\/v1\/workbench\/jobs\/([^/]+)\/archive$/,
@@ -36,7 +46,8 @@ export function workbenchRoutes({ workbench, respond, team }) {
     {
       method: 'GET',
       path: /^\/v1\/workbench\/companies\/([^/]+)$/,
-      handler: (_req, res, _url, params) => send(res, workbench.company(decodeURIComponent(params[1]))),
+      handler: (_req, res, _url, params) =>
+        send(res, workbench.company(decodeURIComponent(params[1]), { drafts: false })),
     },
     {
       method: 'POST',
@@ -68,7 +79,7 @@ export function workbenchRoutes({ workbench, respond, team }) {
     {
       method: 'GET',
       path: '/v1/workbench/drafts',
-      handler: (_req, res) => send(res, workbench.draftSummaries()),
+      handler: (_req, res, url) => send(res, workbench.draftSummaries(Object.fromEntries(url.searchParams))),
     },
     {
       method: 'POST',

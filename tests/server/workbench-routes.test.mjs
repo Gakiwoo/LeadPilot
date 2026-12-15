@@ -96,9 +96,12 @@ describe('real customer authenticated request flow', () => {
       expect(drafts.body.drafts).toHaveLength(1)
       expect(drafts.body.drafts[0].body).toBeUndefined()
       const detail = await request(app, '/v1/workbench/companies/real.example')
-      expect(detail.body.company.drafts[0].body).toContain('hydraulic hose fittings')
+      expect(detail.body.company.drafts).toEqual([])
+      expect(detail.body.company.draftCount).toBe(1)
+      const opened = await request(app, `/v1/workbench/drafts/${drafts.body.drafts[0].id}`)
+      expect(opened.body.draft.body).toContain('hydraulic hose fittings')
       const saved = await request(app, `/v1/workbench/drafts/${drafts.body.drafts[0].id}`, {
-        body: { expectedVersion: 1, subject: 'Updated fittings supply', body: detail.body.company.drafts[0].body },
+        body: { expectedVersion: 1, subject: 'Updated fittings supply', body: opened.body.draft.body },
       })
       expect(saved.body.draft.version).toBe(2)
       const result = await request(app, '/v1/workbench/companies/real.example/outcomes', {

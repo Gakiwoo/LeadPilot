@@ -14,7 +14,7 @@ import {
 } from '@/services/adapters'
 import workflow from '../../../shared/customer-workflow.json'
 import protocol from '../../../shared/model-protocol.json'
-import DraftEditor from './DraftEditor'
+import CustomerDrafts from './CustomerDrafts'
 import { LABEL, TYPES, dateText, stopped, errorText } from './presentation'
 
 export default function CustomerDetail({
@@ -23,11 +23,13 @@ export default function CustomerDetail({
   onClose,
   onChange,
   startJob,
+  focusedDraft = '',
 }: {
   domain: string
   revision: number
   onClose: () => void
   onChange: () => void
+  focusedDraft?: string
   startJob: (type: RealJobType, domains: string[]) => Promise<void>
 }) {
   const [team, setTeam] = useState<TeamInfo | null>(null)
@@ -427,15 +429,14 @@ export default function CustomerDetail({
         </div>
       </details>
       <details open>
-        <summary className="cursor-pointer text-sm font-semibold">草稿与版本（{rec.drafts.length}）</summary>
-        <div className="mt-2 space-y-2">
-          {rec.drafts.map((d) => (
-            <DraftEditor readOnly={readOnly} key={d.id} draft={d} company={rec} onChange={onChange} />
-          ))}
-          {!rec.drafts.length && (
-            <p className="text-xs text-muted">尚无草稿。补齐官网资料、目标产品和邮箱后，可启动「生成草稿」。</p>
-          )}
-        </div>
+        <summary className="cursor-pointer text-sm font-semibold">草稿与版本（{rec.draftCount ?? 0}）</summary>
+        <CustomerDrafts
+          focusedDraft={focusedDraft}
+          company={rec}
+          revision={revision}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
       </details>
       {error && (
         <p role="status" className="text-xs text-amber-700">

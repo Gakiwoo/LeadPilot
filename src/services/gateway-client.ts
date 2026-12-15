@@ -830,6 +830,7 @@ export interface SavedDraft {
 }
 export type SavedDraftSummary = Pick<SavedDraft, 'id' | 'domain' | 'to' | 'subject' | 'version' | 'updatedAt' | 'draftSource'>
 export interface RealCustomerDetail extends RealCustomer {
+  draftCount?: number
   assignmentLog?: { from: string; to: string; actor: string; at: string }[]
   emailVerification?: { email: string; status: string; reason: string; checkedAt: string; deliverable: null; smtpVerified: boolean }
   sourceUrl?: string; fetchedAt?: string; rawText?: string; missingSource?: boolean
@@ -865,7 +866,8 @@ export const recordRealOutcome = (domain: string, input: { eventId: string; even
 export const listRealJobs = (page = 1, archived = false) => workbenchRequest(`/jobs?page=${page}&archived=${archived}`)
 export const createRealJob = (type: RealJobType, domains: string[]) => workbenchRequest('/jobs', { type, domains })
 export const controlRealJob = (id: string, action: 'pause' | 'resume' | 'retry-failed') => workbenchRequest(`/jobs/${encodeURIComponent(id)}/${action}`, {})
-export const listSavedDrafts = () => workbenchRequest('/drafts')
+export const listSavedDrafts = (page = 1, domain = '', query = '') => workbenchRequest(`/drafts?page=${page}&domain=${encodeURIComponent(domain)}&query=${encodeURIComponent(query)}`)
+export const getSavedDraft = (id: string) => workbenchRequest(`/drafts/${encodeURIComponent(id)}`)
 export const saveRealDraft = (id: string, input: { subject: string; body: string; expectedVersion: number }) => workbenchRequest(`/drafts/${encodeURIComponent(id)}`, input)
 export async function getRealMetrics(): Promise<RealMetrics | null> {
   try { const r = await jsonFetch<RealMetrics & { ok: boolean }>('/v1/workbench/metrics'); return r.ok ? r : null } catch { return null }
