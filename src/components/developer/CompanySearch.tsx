@@ -30,6 +30,16 @@ const STATUS = {
 }
 const rate = (count: number, total: number) =>
   total ? `${Math.round((count / total) * 100)}%（${count}/${total}）` : '—'
+const germanTemplates = [
+  { name: '德国 · GPU 与显卡分销商', keywords: 'Grafikkarten, GPU-Beschleuniger', role: 'distributor' },
+  { name: '德国 · 服务器集成商', keywords: 'Rackserver, GPU-Server', role: 'integrator' },
+  {
+    name: '德国 · 智能门锁集成商',
+    keywords: 'Smart Lock, elektronische Schließzylinder, digitale Schließanlagen',
+    role: 'integrator',
+  },
+]
+
 const COUNTRIES = {
   ALL: '不限',
   US: '美国',
@@ -397,6 +407,30 @@ export default function CompanySearch() {
             </Button>
           </div>
         </div>
+        <label className="text-xs">
+          德国市场搜索模板
+          <select
+            className="lp-input mt-1 w-full"
+            value=""
+            onChange={(event) => {
+              const template = germanTemplates.find((item) => item.name === event.target.value)
+              if (!template) return
+              setProfile(null)
+              setProfileName(template.name)
+              setCountry('DE')
+              setLanguage('de')
+              setKeywords(template.keywords)
+              setRole(template.role)
+              setExcludes('')
+              setError('')
+            }}
+          >
+            <option value="">选择模板填入搜索条件</option>
+            {germanTemplates.map((item) => (
+              <option key={item.name}>{item.name}</option>
+            ))}
+          </select>
+        </label>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs">
             产品关键词 / 多语言变体（最多 3 个）
@@ -432,6 +466,7 @@ export default function CompanySearch() {
               <option value="distributor">经销商</option>
               <option value="importer">进口商</option>
               <option value="wholesaler">批发商</option>
+              <option value="integrator">系统集成商</option>
             </select>
           </label>
           <label className="text-xs">

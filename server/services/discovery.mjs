@@ -3,10 +3,25 @@ import { normalizeDomain, isDomain } from './batch.mjs'
 import { parseTargetUrl } from './fetch.mjs'
 
 const ROLES = {
-  en: { distributor: 'distributor', importer: 'importer', wholesaler: 'wholesaler' },
-  de: { distributor: 'Vertrieb Händler', importer: 'Importeur', wholesaler: 'Großhändler' },
-  fr: { distributor: 'distributeur', importer: 'importateur', wholesaler: 'grossiste' },
-  es: { distributor: 'distribuidor', importer: 'importador', wholesaler: 'mayorista' },
+  en: { distributor: 'distributor', importer: 'importer', wholesaler: 'wholesaler', integrator: 'system integrator' },
+  de: {
+    distributor: 'Vertrieb Händler',
+    importer: 'Importeur',
+    wholesaler: 'Großhändler',
+    integrator: 'Systemintegrator',
+  },
+  fr: {
+    distributor: 'distributeur',
+    importer: 'importateur',
+    wholesaler: 'grossiste',
+    integrator: 'intégrateur de systèmes',
+  },
+  es: {
+    distributor: 'distribuidor',
+    importer: 'importador',
+    wholesaler: 'mayorista',
+    integrator: 'integrador de sistemas',
+  },
 }
 const COUNTRIES = new Set([
   'ALL',
@@ -55,7 +70,8 @@ const text = (value, max) =>
 export function planDiscovery(input = {}) {
   if (!words(input.keywords, 3, 80)) return bad('请输入 1–3 个产品关键词，每个不超过 80 字')
   const { country = 'ALL', language = 'en', role = 'distributor', maxRequests = 5, excludes = [] } = input
-  if (!COUNTRIES.has(country) || !ROLES[language]?.[role]) return bad('目标国家、语言或客户类型不受支持')
+  if (!COUNTRIES.has(country) || !Object.hasOwn(ROLES, language) || !Object.hasOwn(ROLES[language], role))
+    return bad('目标国家、语言或客户类型不受支持')
   if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 30)
     return bad('每个任务的请求预算必须为 1–30 次')
   if (
@@ -178,8 +194,7 @@ export function createDiscovery({
     return { ok: true }
   }
   function create(input) {
-    if (store.discoveryJobs.activeCount() >= 100)
-      return bad('最多保留 100 个有效搜索任务，请先归档不用的任务')
+    if (store.discoveryJobs.activeCount() >= 100) return bad('最多保留 100 个有效搜索任务，请先归档不用的任务')
     const profile = input?.profileId ? store.workbenchGet(`profile:${input.profileId}`) : null
     if (
       input?.profileId &&

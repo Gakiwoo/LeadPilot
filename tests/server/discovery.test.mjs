@@ -428,3 +428,12 @@ describe('Brave search adapter', () => {
     }
   })
 })
+
+it('expands system integrators in German and rejects inherited role names', () => {
+  expect(planDiscovery({ ...config, keywords: ['Rackserver'], role: 'integrator' }).queries).toEqual([
+    'Rackserver system integrator',
+    'Rackserver Systemintegrator',
+  ])
+  expect(planDiscovery({ ...config, role: 'constructor' }).ok).toBe(false)
+  expect(planDiscovery({ ...config, language: '__proto__' }).ok).toBe(false)
+})
